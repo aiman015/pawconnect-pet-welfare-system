@@ -296,9 +296,10 @@ const AppShell = ({ showFooter = false }) => {
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+   const handleLogout = () => {
+    // Go to the Home page first (FR-AUTH-10), then clear the session.
+    navigate('/', { replace: true });
+    logout();
   };
 
   const breadcrumbs = useMemo(() => {

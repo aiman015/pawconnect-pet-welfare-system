@@ -98,13 +98,14 @@ export const AuthProvider = ({ children }) => {
     [persistUser]
   );
 
+  // FR-AUTH-10: clear the session on the client immediately, then tell the
+  // server in the background so the UI never waits on the network.
   const logout = useCallback(async () => {
+    persistUser(null);
     try {
       await api.post('/auth/logout');
     } catch {
-      // Clear local user state even if server call fails
-    } finally {
-      persistUser(null);
+      // Ignore: the local session is already cleared
     }
   }, [persistUser]);
 
