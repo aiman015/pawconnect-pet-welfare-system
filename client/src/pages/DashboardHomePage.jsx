@@ -94,7 +94,8 @@ const DashboardHomePage = () => {
   const isAdopter = roleKey === 'adopter';
   const isShelter = roleKey === 'shelter';
   const isDonor = roleKey === 'donor';
-  const isVolunteer = roleKey === 'volunteer';
+  // Volunteer is merged into the single Rescuer / Volunteer role
+  const isVolunteer = isRescuer;
   const isVet = roleKey === 'vet';
   const isAdmin = roleKey === 'admin';
 
@@ -1162,9 +1163,12 @@ const DashboardHomePage = () => {
                   {(volunteerHistory.badges || []).length === 0 ? (
                     <p className="text-xs text-ink-500">Sign up &amp; complete shifts to unlock community badges.</p>
                   ) : (
-                    volunteerHistory.badges.map((b) => (
-                      <Badge key={b.code || b.title} variant="brand" dot>{b.title}</Badge>
-                    ))
+                    volunteerHistory.badges.map((b) => {
+                      const label = typeof b === 'string' ? b : b.title || b.name;
+                      return (
+                        <Badge key={label} variant="brand" dot>{label}</Badge>
+                      );
+                    })
                   )}
                 </div>
               </CardBody>
