@@ -5,9 +5,7 @@ import {
   AlertTriangle,
   CheckSquare,
   Copy,
-  ExternalLink,
   LocateFixed,
-  MapPin,
   Package,
   Phone,
   Printer,
@@ -20,6 +18,7 @@ import {
 import api from '../api/axios';
 import { IMAGES } from '../constants/images';
 import PageTransition from '../components/common/PageTransition';
+import ClinicCard from '../components/vets/ClinicCard';
 import {
   Badge,
   Button,
@@ -387,57 +386,9 @@ const EmergencyPage = () => {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {clinics.map((clinic) => {
-              const coords = clinic.location?.coordinates || [73.0551, 33.7215];
-              const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${coords[1]},${coords[0]}`;
-              return (
-                <Card
-                  key={clinic._id}
-                  padding="p-5"
-                  className="border-danger/20"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <Badge variant="danger" size="sm" dot>
-                      24/7 Emergency
-                    </Badge>
-                    {clinic.distanceKm !== undefined && (
-                      <Badge variant="sky" size="sm">
-                        {clinic.distanceKm} km
-                      </Badge>
-                    )}
-                  </div>
-                  <h3 className="mt-3 font-display text-lg font-bold text-ink-900">
-                    {clinic.name}
-                  </h3>
-                  <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-700">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 bg-brand-500" />
-                    <span>{clinic.address}</span>
-                  </p>
-
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-ink-700/10 pt-3">
-                    <a href={`tel:${clinic.phone}`} className="flex-1">
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        leftIcon={<Phone className="h-3.5 w-3.5" />}
-                      >
-                        Call Now
-                      </Button>
-                    </a>
-                    <a href={mapsUrl} target="_blank" rel="noreferrer">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
-                      >
-                        Directions
-                      </Button>
-                    </a>
-                  </div>
-                </Card>
-              );
-            })}
+            {clinics.map((clinic) => (
+              <ClinicCard key={clinic._id} clinic={clinic} variant="emergency" />
+            ))}
           </div>
         )}
       </section>
