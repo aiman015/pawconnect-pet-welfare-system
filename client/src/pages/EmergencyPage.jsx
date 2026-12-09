@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -41,14 +41,26 @@ import { useLocalStorage } from '../hooks/useLocalStorage';
 import { formatDate } from '../utils/formatters';
 import { cn } from '../utils/cn';
 
+const KNOWN_CITIES = ['Islamabad', 'Rawalpindi', 'Lahore', 'Karachi'];
+
+// FR-EMG-02: default the list to the user's registered city
+const normalizeCity = (city) => {
+  const trimmed = String(city || '').trim();
+  if (!trimmed) return 'all';
+  const known = KNOWN_CITIES.find((c) => c.toLowerCase() === trimmed.toLowerCase());
+  return known || trimmed;
+};
+
 const EmergencyPage = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   const [clinics, setClinics] = useState([]);
   const [helplines, setHelplines] = useState(FALLBACK_EMERGENCY_HELPLINES);
   const [pets, setPets] = useState([]);
   const [selectedPetId, setSelectedPetId] = useState('');
-  const [cityFallback, setCityFallback] = useState('all');
+  const [cityFallback, setCityFallback] = useState(() => normalizeCity(user?.city));
+  const [noClinicCity, setNoClinicCity] = useState('');
+  const requestIdRef = useRef(0);
 
   const [userLocation, setUserLocation] = useState(null);
   const [geoStatus, setGeoStatus] = useState('idle'); // idle | locating | granted | denied
@@ -62,33 +74,55 @@ const EmergencyPage = () => {
 
   const fetchEmergencyClinics = useCallback(
     async (coords = null, cityFilter = 'all') => {
+      // Only the newest request may update the list (GPS can finish later)
+      const requestId = ++requestIdRef.current;
+      const isLatest = () => requestId === requestIdRef.current;
       setLoadingClinics(true);
+      setNoClinicCity('');
+      const params = {
+        emergency: 'true',
+        limit: 6,
+        sort: coords ? 'nearest' : 'rating',
+      };
+      if (coords) {
+        params.lat = coords.lat;
+        params.lng = coords.lng;
+        params.radius = 'all';
+      }
       try {
-        const params = {
-          emergency: 'true',
-          limit: 6,
-          sort: coords ? 'nearest' : 'rating',
-        };
-        if (coords) {
-          params.lat = coords.lat;
-          params.lng = coords.lng;
-          params.radius = 'all';
-        }
+        let list = [];
         if (cityFilter !== 'all') {
-          params.city = cityFilter;
+          const res = await api.get('/clinics', {
+            params: { ...params, city: cityFilter },
+          });
+          list = res.data?.data?.clinics || [];
         }
-        const res = await api.get('/clinics', { params });
-        setClinics(res.data?.data?.clinics || []);
+        // FR-EMG-02: no emergency clinic in the selected city -> show other areas
+        if (cityFilter === 'all' || list.length === 0) {
+          const res = await api.get('/clinics', { params });
+          list = res.data?.data?.clinics || [];
+          if (!isLatest()) return;
+          if (cityFilter !== 'all') setNoClinicCity(cityFilter);
+        }
+        if (!isLatest()) return;
+        setClinics(list);
         setOfflineFallback(false);
       } catch {
+        if (!isLatest()) return;
         setOfflineFallback(true);
-        const filtered =
+        let filtered =
           cityFilter === 'all'
             ? FALLBACK_EMERGENCY_CLINICS
-            : FALLBACK_EMERGENCY_CLINICS.filter((c) => c.city === cityFilter);
+            : FALLBACK_EMERGENCY_CLINICS.filter(
+                (c) => c.city.toLowerCase() === cityFilter.toLowerCase()
+              );
+        if (cityFilter !== 'all' && filtered.length === 0) {
+          setNoClinicCity(cityFilter);
+          filtered = FALLBACK_EMERGENCY_CLINICS;
+        }
         setClinics(filtered);
       } finally {
-        setLoadingClinics(false);
+        if (isLatest()) setLoadingClinics(false);
       }
     },
     []
@@ -118,9 +152,10 @@ const EmergencyPage = () => {
   }, [isAuthenticated]);
 
   const requestLocation = useCallback(() => {
+    // Show clinics immediately; GPS only re-sorts them by distance when it arrives
+    fetchEmergencyClinics(null, cityFallback);
     if (!navigator.geolocation) {
       setGeoStatus('denied');
-      fetchEmergencyClinics(null, cityFallback);
       return;
     }
     setGeoStatus('locating');
@@ -136,9 +171,8 @@ const EmergencyPage = () => {
       },
       () => {
         setGeoStatus('denied');
-        fetchEmergencyClinics(null, cityFallback);
       },
-      { timeout: 6000 }
+      { timeout: 5000, maximumAge: 300000, enableHighAccuracy: false }
     );
   }, [cityFallback, fetchEmergencyClinics]);
 
@@ -309,10 +343,10 @@ const EmergencyPage = () => {
               wrapperClassName="w-40"
               options={[
                 { value: 'all', label: 'All Cities' },
-                { value: 'Islamabad', label: 'Islamabad' },
-                { value: 'Rawalpindi', label: 'Rawalpindi' },
-                { value: 'Lahore', label: 'Lahore' },
-                { value: 'Karachi', label: 'Karachi' },
+                ...KNOWN_CITIES.map((c) => ({ value: c, label: c })),
+                ...(cityFallback !== 'all' && !KNOWN_CITIES.includes(cityFallback)
+                  ? [{ value: cityFallback, label: cityFallback }]
+                  : []),
               ]}
             />
             <Button
@@ -327,12 +361,30 @@ const EmergencyPage = () => {
           </div>
         </div>
 
+        {!loadingClinics && noClinicCity && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-2xl border border-accent-500/40 bg-accent-50 p-3.5 text-sm text-ink-900"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent-500" />
+            <span>
+              No emergency clinic found in <strong>{noClinicCity}</strong>. Showing
+              emergency clinics in other areas.
+            </span>
+          </div>
+        )}
+
         {loadingClinics ? (
           <div className="grid gap-4 md:grid-cols-3">
             {[1, 2, 3].map((i) => (
               <SkeletonCard key={i} />
             ))}
           </div>
+        ) : clinics.length === 0 ? (
+          <Card padding="p-5" className="text-center text-sm text-ink-700">
+            No emergency clinics are available right now. Please call one of the
+            emergency numbers below.
+          </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {clinics.map((clinic) => {
