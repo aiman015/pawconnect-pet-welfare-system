@@ -14,6 +14,19 @@ import {
   getFriendlyErrorMessage,
 } from '../../utils/validators';
 
+// Dates use the user's local time (toISOString would use UTC and can be a day off)
+const pad = (n) => String(n).padStart(2, '0');
+const toLocalDate = (d) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const tomorrow = () => toLocalDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+
+// FR-VET-11: a slot is unavailable if its date and time are not in the future
+const isPastSlot = (date, time) => {
+  if (!date || !time) return false;
+  const when = new Date(`${date}T${time}:00`);
+  return !Number.isNaN(when.getTime()) && when <= new Date();
+};
+
 const appointmentSchema = z.object({
   pet: z.string().optional(),
   doctor: z.string().optional(),
@@ -24,6 +37,9 @@ const appointmentSchema = z.object({
     .trim()
     .min(5, 'Please describe the reason for your visit (at least 5 chars)')
     .max(500, 'Reason cannot exceed 500 characters'),
+}).refine((v) => !isPastSlot(v.date, v.time), {
+  path: ['time'],
+  message: 'Please choose a future date and time.',
 });
 
 const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
@@ -46,7 +62,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
     defaultValues: {
       pet: '',
       doctor: 'Any Available Doctor',
-      date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      date: tomorrow(),
       time: '11:00',
       reason: '',
     },
@@ -62,9 +78,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
         reset({
           pet: list[0]?._id || '',
           doctor: clinic?.doctors?.[0]?.name || 'Any Available Doctor',
-          date: new Date(Date.now() + 24 * 60 * 60 * 1000)
-            .toISOString()
-            .slice(0, 10),
+          date: tomorrow(),
           time: '11:00',
           reason: '',
         });
@@ -93,7 +107,9 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
         const closed = Boolean(res.data?.data?.isClosed);
         setSlots(list);
         setIsClinicClosedDay(closed);
-        const firstFree = list.find((s) => !s.isBooked);
+        const firstFree = list.find(
+          (s) => !s.isBooked && !isPastSlot(selectedDate, s.time)
+        );
         if (firstFree) {
           setValue('time', firstFree.time, { shouldValidate: true });
         } else {
@@ -214,7 +230,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
           <Input
             label="Preferred Date"
             type="date"
-            min={new Date().toISOString().slice(0, 10)}
+            min={toLocalDate(new Date())}
             required
             error={errors.date?.message}
             {...register('date')}
@@ -236,20 +252,23 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
                 {slots.map((slot) => {
                   const isSelected = selectedTime === slot.time;
+                  const unavailable =
+                    slot.isBooked || isPastSlot(selectedDate, slot.time);
                   return (
                     <button
                       key={slot.time}
                       type="button"
-                      disabled={slot.isBooked}
+                      disabled={unavailable}
+                      title={slot.isBooked ? 'Already booked' : unavailable ? 'This time has passed' : undefined}
                       onClick={() =>
                         setValue('time', slot.time, { shouldValidate: true })
                       }
                       className={`rounded-xl border px-2 py-2 text-xs font-extrabold transition ${
-                        slot.isBooked
-                          ? 'cursor-not-allowed text-ink-700/10 bg-surface-2/50 text-ink-700/45 line-through'
+                        unavailable
+                                                    ? 'cursor-not-allowed border-ink-700/10 bg-surface-2/50 text-ink-700/45 line-through'
                           : isSelected
-                          ? 'text-brand-500 text-brand-500 text-white shadow-xs'
-                          : 'text-ink-700/15 bg-white text-ink-900 hover:bg-brand-500/50'
+                          ? 'border-brand-500 bg-brand-500 text-white shadow-xs'
+                          : 'border-ink-700/15 bg-white text-ink-900 hover:border-brand-500 hover:bg-brand-50'
                       }`}
                     >
                       {slot.time}
