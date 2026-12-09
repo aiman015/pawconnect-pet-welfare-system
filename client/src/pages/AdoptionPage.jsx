@@ -55,6 +55,7 @@ const AdoptionPage = () => {
   const [maxFee, setMaxFee] = useState('');
   const [goodWithChildren, setGoodWithChildren] = useState(false);
   const [goodWithPets, setGoodWithPets] = useState(false);
+  const [sortBy, setSortBy] = useState('newest');
   const [page, setPage] = useState(1);
 
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -82,6 +83,7 @@ const AdoptionPage = () => {
         if (maxFee !== '') params.maxFee = maxFee;
         if (goodWithChildren) params.goodWithChildren = 'true';
         if (goodWithPets) params.goodWithPets = 'true';
+        if (sortBy === 'score') params.sort = 'score';
 
         const res = await api.get('/adoptions', { params });
         setPets(res.data?.data?.pets || []);
@@ -107,6 +109,7 @@ const AdoptionPage = () => {
     maxFee,
     goodWithChildren,
     goodWithPets,
+    sortBy,
   ]);
 
   useEffect(() => {
@@ -133,6 +136,7 @@ const AdoptionPage = () => {
     setMaxFee('');
     setGoodWithChildren(false);
     setGoodWithPets(false);
+    setSortBy('newest');
     setPage(1);
   };
 
@@ -290,11 +294,27 @@ const AdoptionPage = () => {
                 className="w-24 rounded-lg border border-ink-700/20 bg-ivory px-2.5 py-1 text-xs"
               />
             </div>
+            {isAuthenticated && (
+              <div className="flex items-center gap-2 sm:ml-auto">
+                <span>Sort by:</span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-ink-700/20 bg-ivory px-2.5 py-1 text-xs"
+                >
+                  <option value="newest">Newest first</option>
+                  <option value="score">Best match (highest score)</option>
+                </select>
+              </div>
+            )}
           </div>
         </Card>
       )}
 
-            {/* FR-ADO-09: prompt users without saved preferences */}
+      {/* FR-ADO-09: prompt users without saved preferences */}
       {isAuthenticated &&
         !loading &&
         pets.length > 0 &&
