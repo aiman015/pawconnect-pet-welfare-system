@@ -49,8 +49,7 @@ const AdminOverviewCharts = lazy(() =>
 const USER_ROLES_OPTIONS = [
   { value: 'owner', label: 'Owner' },
   { value: 'adopter', label: 'Adopter' },
-  { value: 'rescuer', label: 'Rescuer' },
-  { value: 'volunteer', label: 'Volunteer' },
+  { value: 'rescuer', label: 'Rescuer / Volunteer' },
   { value: 'vet', label: 'Veterinarian' },
   { value: 'shelter', label: 'Shelter' },
   { value: 'donor', label: 'Donor' },
