@@ -857,7 +857,17 @@ const DashboardHomePage = () => {
                   Preferences
                 </Button>
               </CardHeader>
-              <CardBody className="grid gap-3.5 sm:grid-cols-2">
+                            <CardBody className="grid gap-3.5 sm:grid-cols-2">
+                {!recommendedPets.some((p) => typeof p.compatibilityScore === 'number') && (
+                  <div className="rounded-2xl border border-dashed border-line bg-surface-2/40 p-4 text-center sm:col-span-2">
+                    <p className="text-xs text-ink-700">
+                      Complete your adoption preferences to see your compatibility scores.
+                    </p>
+                    <Button size="xs" className="mt-2" onClick={() => setPrefsModalOpen(true)}>
+                      Complete Your Preferences
+                    </Button>
+                  </div>
+                )}
                 {recommendedPets.slice(0, 4).map((pet) => (
                   <Link
                     key={pet._id}
@@ -873,7 +883,9 @@ const DashboardHomePage = () => {
                     <div className="p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-base font-bold">{pet.name}</span>
-                        <Badge variant="success" size="sm">{pet.compatibilityScore || 85}% Match</Badge>
+                                                {typeof pet.compatibilityScore === 'number' && (
+                          <Badge variant="success" size="sm">{pet.compatibilityScore}% Match</Badge>
+                        )}
                       </div>
                       <p className="mt-0.5 text-xs text-ink-500">
                         {pet.breed || pet.species} · {pet.city || 'Islamabad'}
@@ -903,7 +915,7 @@ const DashboardHomePage = () => {
                     <div key={req._id} className="flex items-center justify-between rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5">
                       <div>
                         <p className="text-xs font-extrabold text-ink-900">
-                          {req.adoptablePet?.name || 'Pet'} ({req.type})
+                                                    {req.pet?.name || 'Pet'} ({req.type})
                         </p>
                         <p className="text-[11px] text-ink-500">{formatDate(req.createdAt)}</p>
                       </div>
@@ -948,7 +960,7 @@ const DashboardHomePage = () => {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-sm font-extrabold text-ink-900">
-                            {req.applicant?.name || 'Applicant'} → {req.adoptablePet?.name || 'Pet'}
+                                                        {req.applicant?.name || 'Applicant'} → {req.pet?.name || 'Pet'}
                           </p>
                           <p className="text-xs text-ink-500">{req.message}</p>
                         </div>
@@ -1204,3 +1216,4 @@ const DashboardHomePage = () => {
 };
 
 export default DashboardHomePage;
+
