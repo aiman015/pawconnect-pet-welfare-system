@@ -50,13 +50,8 @@ export const USER_ROLES = [
   },
   {
     value: 'rescuer',
-    label: 'Animal Rescuer',
-    shortDesc: 'Respond to stray reports and coordinate emergency rescues',
-  },
-  {
-    value: 'volunteer',
-    label: 'Volunteer',
-    shortDesc: 'Offer clinic transport, feeding drives, and foster help',
+    label: 'Rescuer / Volunteer',
+    shortDesc: 'Respond to stray reports, offer clinic transport, feeding drives, and foster help',
   },
   {
     value: 'vet',

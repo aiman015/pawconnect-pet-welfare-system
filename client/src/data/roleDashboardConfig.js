@@ -48,11 +48,7 @@ export const ROLE_SIDEBAR_ITEMS = {
     { to: '/emergency', label: 'Emergency Triage', icon: ShieldAlert },
     { to: '/vets', label: '24/7 Vet Clinics', icon: Stethoscope },
     { to: '/lost-found', label: 'Lost & Found', icon: Search },
-  ],
-  volunteer: [
-    { to: '/dashboard', label: 'Volunteer Hub', icon: LayoutDashboard, end: true },
     { to: '/volunteer', label: 'Open Shifts & Tasks', icon: Users },
-    { to: '/rescue', label: 'Transport Requests', icon: MapPin },
     { to: '/adoption', label: 'Foster Opportunities', icon: Heart },
   ],
   vet: [
@@ -163,10 +159,10 @@ export const ROLE_DASHBOARD_VIEWS = {
     ],
   },
   rescuer: {
-    badge: 'Field Rescuer Console',
-    headline: 'Respond rapidly to stray and injured animal reports',
+    badge: 'Rescuer & Volunteer Console',
+    headline: 'Respond to rescues and lend your time to the community',
     subtitle:
-      'Track geo-pinned emergencies, coordinate clinic transport, and update live 7-stage rescue timelines.',
+      'Track geo-pinned emergencies, update live rescue timelines, sign up for shelter shifts, and earn impact badges.',
     bannerImage: IMAGES.RESCUE,
     stats: [
       { label: 'Active Cases', value: '0', note: 'In your city/area', icon: Siren, tone: 'danger' },
@@ -176,7 +172,7 @@ export const ROLE_DASHBOARD_VIEWS = {
     ],
     quickActions: [
       { label: 'View Rescue Map', to: '/rescue', variant: 'primary' },
-      { label: '24/7 Vet Clinics', to: '/vets', variant: 'outline' },
+      { label: 'Browse Volunteer Tasks', to: '/volunteer', variant: 'outline' },
       { label: 'Emergency Triage', to: '/emergency', variant: 'danger' },
     ],
     widgets: [
@@ -195,41 +191,6 @@ export const ROLE_DASHBOARD_VIEWS = {
         progressValue: 70,
         badgeText: 'Prompt 7 Ready',
         badgeVariant: 'sky',
-      },
-    ],
-  },
-  volunteer: {
-    badge: 'Volunteer & Community Hub',
-    headline: 'Lend your time, transport, or temporary foster home',
-    subtitle:
-      'View open shelter tasks, manage your weekly availability, and earn community appreciation badges.',
-    bannerImage: IMAGES.VOLUNTEER,
-    stats: [
-      { label: 'Open Requests', value: '0', note: 'Transport & feeding tasks', icon: Users, tone: 'brand' },
-      { label: 'Hours Logged', value: '0h', note: 'Community contribution', icon: Activity, tone: 'success' },
-      { label: 'Badges Earned', value: '1', note: 'Welcome Supporter', icon: Award, tone: 'accent' },
-      { label: 'Foster Status', value: 'Open', note: 'Update in Volunteer Hub', icon: Heart, tone: 'sky' },
-    ],
-    quickActions: [
-      { label: 'Browse Volunteer Tasks', to: '/volunteer', variant: 'primary' },
-      { label: 'See Rescue Needs', to: '/rescue', variant: 'outline' },
-    ],
-    widgets: [
-      {
-        title: 'Availability & Skills Profile',
-        description: 'Highlight clinic transport, pet photography, shelter cleaning, or temporary foster availability.',
-        progressLabel: 'Volunteer Onboarding',
-        progressValue: 65,
-        badgeText: 'Prompt 10 Ready',
-        badgeVariant: 'success',
-      },
-      {
-        title: 'Appreciation Badges',
-        description: 'Unlock "Rescue Helper", "Foster Supporter", and "Care Champion" milestones as you contribute.',
-        progressLabel: 'Next Badge Progress',
-        progressValue: 40,
-        badgeText: 'Active',
-        badgeVariant: 'upcoming',
       },
     ],
   },
@@ -377,4 +338,3 @@ export const ROLE_DASHBOARD_VIEWS = {
     ],
   },
 };
-
