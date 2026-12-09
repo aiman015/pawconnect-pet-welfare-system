@@ -10,6 +10,7 @@ import {
   Phone,
   ShieldCheck,
   Sparkles,
+  XCircle,
 } from 'lucide-react';
 import api from '../api/axios';
 import PageTransition from '../components/common/PageTransition';
@@ -23,6 +24,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   ErrorState,
   Modal,
   Skeleton,
@@ -49,6 +51,8 @@ const AdoptionDetailPage = () => {
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [closeStatus, setCloseStatus] = useState(null); // 'adopted' | 'fostered' | 'withdrawn' | null
+  const [closing, setClosing] = useState(false);
 
   const fetchPet = useCallback(async () => {
     setLoading(true);
@@ -98,6 +102,21 @@ const AdoptionDetailPage = () => {
     }
   };
 
+  const handleCloseListing = async () => {
+    if (!closeStatus) return;
+    setClosing(true);
+    try {
+      const res = await api.patch(`/adoptions/${id}/close`, { status: closeStatus });
+      toast.success(res.data?.message || 'Listing closed.');
+      setCloseStatus(null);
+      fetchPet();
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error));
+    } finally {
+      setClosing(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
@@ -117,8 +136,9 @@ const AdoptionDetailPage = () => {
 
   const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION;
   const isAvailable = pet.status === 'available';
-  const isOwnListing =
+    const isOwnListing =
     user && (pet.postedBy?._id === user._id || pet.postedBy === user._id);
+  const hasScore = typeof pet.compatibilityScore === 'number';
 
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
@@ -253,10 +273,43 @@ const AdoptionDetailPage = () => {
                   )}
                 </>
               ) : isOwnListing ? (
-                <Badge variant="accent">Your Shelter / Rescue Listing</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="accent">Your Shelter / Rescue Listing</Badge>
+                  {['available', 'pending'].includes(pet.status) ? (
+                    <>
+                      <Button
+                        size="sm"
+                        leftIcon={<CheckCircle2 className="h-4 w-4" />}
+                        onClick={() => setCloseStatus('adopted')}
+                      >
+                        Mark Adopted
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        leftIcon={<Home className="h-4 w-4" />}
+                        onClick={() => setCloseStatus('fostered')}
+                      >
+                        Mark Fostered
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        leftIcon={<XCircle className="h-4 w-4" />}
+                        onClick={() => setCloseStatus('withdrawn')}
+                      >
+                        Withdraw
+                      </Button>
+                    </>
+                  ) : (
+                    <Badge variant="done" className="capitalize">
+                      Closed: {pet.status}
+                    </Badge>
+                  )}
+                </div>
               ) : (
                 <Badge variant="done" className="capitalize">
-                  Already {pet.status}
+                  {pet.status === 'withdrawn' ? 'Listing withdrawn' : `Already ${pet.status}`}
                 </Badge>
               )}
 
@@ -333,11 +386,26 @@ const AdoptionDetailPage = () => {
                   <Button size="sm">Sign In to Check Match</Button>
                 </Link>
               </div>
+                        ) : isOwnListing ? (
+              <div className="rounded-2xl bg-ivory p-4 text-center text-xs text-ink-700">
+                This is your listing. Compatibility scores are shown to
+                adopters who have saved their preferences.
+              </div>
+            ) : !hasScore ? (
+              <div className="space-y-3 rounded-2xl bg-ivory p-4 text-center">
+                <p className="text-xs text-ink-700">
+                  Complete your adoption preferences to see how well{' '}
+                  {pet.name} matches your home and lifestyle.
+                </p>
+                <Button size="sm" onClick={() => setPrefsOpen(true)}>
+                  Complete Your Preferences
+                </Button>
+              </div>
             ) : (
               <>
                 <div className="flex items-center gap-4 rounded-2xl bg-ivory p-4">
                   <WellnessRing
-                    score={pet.compatibilityScore ?? 78}
+                    score={pet.compatibilityScore}
                     label="Match Score"
                     size={78}
                     strokeWidth={7}
@@ -360,23 +428,48 @@ const AdoptionDetailPage = () => {
                   </div>
                 </div>
 
-                <ul className="space-y-2 text-xs text-ink-900">
-                  {(pet.compatibilityReasons || []).map((reason) => {
-                    const isWarn = reason.startsWith('Warning:');
-                    return (
-                      <li
-                        key={reason}
-                        className={`rounded-xl px-3 py-2 font-bold ${
-                          isWarn
-                            ? 'bg-accent-50 text-ink-900'
-                            : 'bg-success-50 text-success-700'
-                        }`}
-                      >
-                        {reason}
-                      </li>
-                    );
-                  })}
-                </ul>
+                                {/* FR-ADO-07: satisfied and unsatisfied criteria */}
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <p className="mb-1.5 font-extrabold text-success-700">
+                      What matches ({(pet.compatibilityMet || []).length})
+                    </p>
+                    <ul className="space-y-1.5">
+                      {(pet.compatibilityMet || []).map((item) => (
+                        <li
+                          key={item}
+                          className="flex items-start gap-2 rounded-xl bg-success-50 px-3 py-2 font-bold text-success-700"
+                        >
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 font-extrabold text-ink-900">
+                      What doesn&apos;t match ({(pet.compatibilityUnmet || []).length})
+                    </p>
+                    {(pet.compatibilityUnmet || []).length === 0 ? (
+                      <p className="rounded-xl bg-surface-2/60 px-3 py-2 text-ink-700">
+                        Nothing. Every criterion you set is satisfied.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {pet.compatibilityUnmet.map((item) => (
+                          <li
+                            key={item}
+                            className="flex items-start gap-2 rounded-xl bg-accent-50 px-3 py-2 font-bold text-ink-900"
+                          >
+                            <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
               </>
             )}
           </CardBody>
@@ -395,7 +488,11 @@ const AdoptionDetailPage = () => {
             ? `Apply to Foster ${pet.name}`
             : `Apply to Adopt ${pet.name}`
         }
-        subtitle={`Your compatibility score (${pet.compatibilityScore ?? 75}%) will be shared with the shelter`}
+                subtitle={
+          hasScore
+            ? `Your compatibility score (${pet.compatibilityScore}%) will be shared with the shelter`
+            : 'Tip: complete your preferences so the shelter can see your match score'
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setRequestType(null)}>
@@ -423,9 +520,19 @@ const AdoptionDetailPage = () => {
         onClose={() => setPrefsOpen(false)}
         onSaved={() => fetchPet()}
       />
+
+      <ConfirmDialog
+        isOpen={Boolean(closeStatus)}
+        onClose={() => setCloseStatus(null)}
+        onConfirm={handleCloseListing}
+        loading={closing}
+        variant={closeStatus === 'withdrawn' ? 'danger' : 'success'}
+        title={`Close listing as ${closeStatus || ''}?`}
+        message={`${pet.name} will no longer appear in public adoption results, and any pending requests will be declined. This cannot be undone.`}
+        confirmLabel="Yes, close listing"
+      />
     </PageTransition>
   );
 };
 
 export default AdoptionDetailPage;
-
