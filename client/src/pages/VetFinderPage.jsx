@@ -477,7 +477,7 @@ const VetFinderPage = () => {
               ) : clinics.length === 0 ? (
                 <EmptyState
                   icon={Stethoscope}
-                  title="No veterinary clinics match those filters"
+                                    title="No clinics match your filters"
                   description="Try widening your city, clearing a service toggle, or resetting filters."
                   actionLabel="Reset Filters"
                   onAction={resetFilters}

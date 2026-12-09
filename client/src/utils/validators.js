@@ -75,7 +75,7 @@ export const applyServerErrors = (error, setError) => {
 export const getFriendlyErrorMessage = (error) => {
   if (!error) return 'An unexpected error occurred.';
   if (error.status === 0) {
-    return 'Network error: PawConnect server seems unreachable. Please check your connection.';
+        return 'Service unavailable, please try again.';
   }
   if (error.status === 403) {
     return error.message || 'You do not have permission to perform this action.';
