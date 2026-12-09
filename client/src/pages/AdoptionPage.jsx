@@ -294,6 +294,25 @@ const AdoptionPage = () => {
         </Card>
       )}
 
+            {/* FR-ADO-09: prompt users without saved preferences */}
+      {isAuthenticated &&
+        !loading &&
+        pets.length > 0 &&
+        pets.every((p) => typeof p.compatibilityScore !== 'number') && (
+          <Card padding="p-4" className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-ink-700">
+              Complete your adoption preferences to see a compatibility score on each pet.
+            </p>
+            <Button
+              size="sm"
+              onClick={() => setPrefsOpen(true)}
+              leftIcon={<Sparkles className="h-4 w-4" />}
+            >
+              Complete Your Preferences
+            </Button>
+          </Card>
+        )}
+
       {/* Grid */}
       {loading ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
