@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="PawConnect – Pet Welfare and Care System. Pet care routines, veterinary finder, emergency assistance, rescue reporting, lost & found matching, adoption, donations, and volunteering."
+    />
+    <title>PawConnect – Pet Welfare &amp; Care System</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231F6F5C'/%3E%3Ccircle cx='21' cy='23' r='5' fill='%23FBF9F4'/%3E%3Ccircle cx='32' cy='18' r='5' fill='%23FBF9F4'/%3E%3Ccircle cx='43' cy='23' r='5' fill='%23FBF9F4'/%3E%3Cpath d='M32 28c-8 0-14 7-14 13 0 4.5 3.5 7 8 7 2.5 0 4-.8 6-.8s3.5.8 6 .8c4.5 0 8-2.5 8-7 0-6-6-13-14-13z' fill='%23FBF9F4'/%3E%3C/svg%3E"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('pawconnect_theme');
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (saved === 'dark' || (!saved && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-ivory text-ink-900 antialiased selection:bg-brand-100 selection:text-brand-900 dark:selection:bg-brand-800 dark:selection:text-brand-50">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
