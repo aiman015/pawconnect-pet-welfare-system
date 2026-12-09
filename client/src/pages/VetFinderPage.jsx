@@ -8,7 +8,6 @@ import {
   Home,
   LocateFixed,
   MapPin,
-  Phone,
   Search,
   Siren,
   SlidersHorizontal,
@@ -18,11 +17,10 @@ import {
 import api from '../api/axios';
 import PageBanner from '../components/layout/PageBanner';
 import PageTransition from '../components/common/PageTransition';
-import SafeImage from '../components/common/SafeImage';
 import ClinicMap from '../components/vets/ClinicMap';
 import AppointmentModal from '../components/vets/AppointmentModal';
+import ClinicCard from '../components/vets/ClinicCard';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -31,7 +29,6 @@ import {
   Pagination,
   Select,
   SkeletonCard,
-  StarRating,
 } from '../components/ui';
 import { IMAGES } from '../constants/images';
 import { useAuth } from '../hooks/useAuth';
@@ -477,7 +474,7 @@ const VetFinderPage = () => {
               ) : clinics.length === 0 ? (
                 <EmptyState
                   icon={Stethoscope}
-                                    title="No clinics match your filters"
+                  title="No clinics match your filters"
                   description="Try widening your city, clearing a service toggle, or resetting filters."
                   actionLabel="Reset Filters"
                   onAction={resetFilters}
@@ -485,106 +482,11 @@ const VetFinderPage = () => {
               ) : (
                 <div className="space-y-4">
                   {clinics.map((clinic) => (
-                    <Card
+                    <ClinicCard
                       key={clinic._id}
-                      hoverable
-                      padding="p-4"
-                      className="overflow-hidden"
-                    >
-                      <div className="flex flex-col gap-4 sm:flex-row">
-                        <Link
-                          to={`/vets/${clinic._id}`}
-                          className="shrink-0 sm:w-32"
-                        >
-                          <SafeImage
-                            src={clinic.images?.[0] || IMAGES.VET_CLINIC}
-                            alt={clinic.name}
-                            className="h-32 w-full rounded-xl object-cover"
-                          />
-                        </Link>
-
-                        <div className="flex min-w-0 flex-1 flex-col justify-between">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {clinic.isEmergency && (
-                                <Badge variant="danger" size="sm" dot>
-                                  24/7 ER
-                                </Badge>
-                              )}
-                              <Badge
-                                variant={clinic.isOpenNow ? 'done' : 'default'}
-                                size="sm"
-                              >
-                                {clinic.isOpenNow ? 'Open Now' : 'Closed'}
-                              </Badge>
-                              {clinic.homeVisit && (
-                                <Badge variant="sky" size="sm">
-                                  Home Visit
-                                </Badge>
-                              )}
-                            </div>
-
-                            <Link
-                              to={`/vets/${clinic._id}`}
-                              className="mt-1.5 block font-display text-lg font-bold text-ink-900 hover:bg-brand-500"
-                            >
-                              {clinic.name}
-                            </Link>
-                            <p className="text-xs font-semibold text-ink-700">
-                              {clinic.area ? `${clinic.area}, ` : ''}
-                              {clinic.city}
-                              {clinic.distanceKm !== undefined &&
-                                ` · ${clinic.distanceKm} km away`}
-                            </p>
-
-                            <div className="mt-2 flex flex-wrap items-center gap-3">
-                              <StarRating
-                                value={clinic.rating || 0}
-                                readOnly
-                                size="sm"
-                                showValue
-                              />
-                              <span className="text-[11px] font-bold text-ink-700">
-                                {clinic.doctors?.length || 1} doctor
-                                {(clinic.doctors?.length || 1) === 1 ? '' : 's'}
-                              </span>
-                            </div>
-
-                            <div className="mt-2.5 flex flex-wrap gap-1">
-                              {(clinic.services || []).slice(0, 4).map((s) => (
-                                <span
-                                  key={s}
-                                  className="rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] font-bold capitalize text-ink-900"
-                                >
-                                  {s.replace('-', ' ')}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink-700/10 pt-3">
-                            <Link to={`/vets/${clinic._id}`} className="flex-1">
-                              <Button variant="outline" size="sm" fullWidth>
-                                View Details
-                              </Button>
-                            </Link>
-                            <Button
-                              size="sm"
-                              onClick={() => setBookingClinic(clinic)}
-                            >
-                              Book
-                            </Button>
-                            <a
-                              href={`tel:${clinic.phone}`}
-                              className="inline-flex h-9 items-center justify-center rounded-xl border border-ink-700/20 bg-surface-2/70 px-2.5 text-ink-900 hover:bg-surface-2"
-                              aria-label={`Call ${clinic.name}`}
-                            >
-                              <Phone className="h-3.5 w-3.5" />
-                            </a>
-                          </div>
-                        </div>
-                      </div>
-                    </Card>
+                      clinic={clinic}
+                      onBook={setBookingClinic}
+                    />
                   ))}
 
                   <Pagination
