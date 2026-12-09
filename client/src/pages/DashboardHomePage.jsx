@@ -124,6 +124,7 @@ const DashboardHomePage = () => {
   const [shelterPets, setShelterPets] = useState([]);
   const [receivedRequests, setReceivedRequests] = useState([]);
   const [shelterCampaigns, setShelterCampaigns] = useState([]);
+  const [shelterOpportunities, setShelterOpportunities] = useState([]);
   const [postAdoptOpen, setPostAdoptOpen] = useState(false);
 
   const [vetLoading, setVetLoading] = useState(isVet);
@@ -200,14 +201,16 @@ const DashboardHomePage = () => {
     setShelterLoading(true);
     setShelterError('');
     try {
-      const [petsRes, reqRes, campRes] = await Promise.all([
+      const [petsRes, reqRes, campRes, oppRes] = await Promise.all([
         api.get('/adoptions', { params: { postedByMe: 'true', status: 'all' } }),
         api.get('/adoptions/requests/received'),
         api.get('/campaigns', { params: { createdBy: user?._id, limit: 10 } }),
+        api.get('/volunteers/opportunities', { params: { mine: 'true', limit: 6 } }),
       ]);
       setShelterPets(petsRes.data?.data?.pets || []);
       setReceivedRequests(reqRes.data?.data?.requests || []);
       setShelterCampaigns(campRes.data?.data?.campaigns || []);
+      setShelterOpportunities(oppRes.data?.data?.opportunities || []);
     } catch (error) {
       setShelterError(getFriendlyErrorMessage(error));
     } finally {
@@ -762,15 +765,15 @@ const DashboardHomePage = () => {
           <div className="grid gap-6 lg:grid-cols-12">
             <Card className="lg:col-span-6">
               <CardHeader>
-                <h2 className="font-display text-xl font-bold">My Active Rescues</h2>
+                <h2 className="font-display text-xl font-bold">Cases I&apos;m Helping With</h2>
                 <Link to="/rescue"><Button size="xs" variant="outline">Map View</Button></Link>
               </CardHeader>
               <CardBody className="space-y-3">
                 {myAssignedRescues.length === 0 ? (
                   <EmptyState
                     illustration="rescues"
-                    title="No assigned rescues"
-                    description="Claim an open stray case from the dispatch queue to begin."
+                    title="You haven't offered help on any case yet"
+                    description="Open a case from the dispatch queue and offer help to see it here."
                   />
                 ) : (
                   myAssignedRescues.map((rc) => {
@@ -857,7 +860,7 @@ const DashboardHomePage = () => {
                   Preferences
                 </Button>
               </CardHeader>
-                            <CardBody className="grid gap-3.5 sm:grid-cols-2">
+              <CardBody className="grid gap-3.5 sm:grid-cols-2">
                 {!recommendedPets.some((p) => typeof p.compatibilityScore === 'number') && (
                   <div className="rounded-2xl border border-dashed border-line bg-surface-2/40 p-4 text-center sm:col-span-2">
                     <p className="text-xs text-ink-700">
@@ -883,7 +886,7 @@ const DashboardHomePage = () => {
                     <div className="p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-base font-bold">{pet.name}</span>
-                                                {typeof pet.compatibilityScore === 'number' && (
+                        {typeof pet.compatibilityScore === 'number' && (
                           <Badge variant="success" size="sm">{pet.compatibilityScore}% Match</Badge>
                         )}
                       </div>
@@ -915,7 +918,7 @@ const DashboardHomePage = () => {
                     <div key={req._id} className="flex items-center justify-between rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5">
                       <div>
                         <p className="text-xs font-extrabold text-ink-900">
-                                                    {req.pet?.name || 'Pet'} ({req.type})
+                          {req.adoptablePet?.name || 'Pet'} ({req.type})
                         </p>
                         <p className="text-[11px] text-ink-500">{formatDate(req.createdAt)}</p>
                       </div>
@@ -960,7 +963,7 @@ const DashboardHomePage = () => {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-sm font-extrabold text-ink-900">
-                                                        {req.applicant?.name || 'Applicant'} → {req.pet?.name || 'Pet'}
+                            {req.applicant?.name || 'Applicant'} → {req.adoptablePet?.name || 'Pet'}
                           </p>
                           <p className="text-xs text-ink-500">{req.message}</p>
                         </div>
@@ -1001,6 +1004,42 @@ const DashboardHomePage = () => {
                     <ProgressBar value={camp.collectedAmount} max={camp.targetAmount} size="sm" className="mt-2.5" />
                   </Link>
                 ))}
+              </CardBody>
+            </Card>
+
+            {/* FR-DASH-08: the shelter's own volunteer opportunities */}
+            <Card className="lg:col-span-12">
+              <CardHeader>
+                <h2 className="font-display text-xl font-bold">My Volunteer Opportunities</h2>
+                <Link to="/volunteer"><Button size="xs" variant="outline">Manage</Button></Link>
+              </CardHeader>
+              <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {shelterOpportunities.length === 0 ? (
+                  <p className="text-xs text-ink-500 sm:col-span-2 lg:col-span-3">
+                    You haven&apos;t posted any volunteer opportunities yet.
+                  </p>
+                ) : (
+                  shelterOpportunities.map((opp) => (
+                    <Link
+                      key={opp._id}
+                      to="/volunteer"
+                      className="block rounded-xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-sm font-bold text-ink-900">{opp.title}</span>
+                        <Badge variant={opp.status === 'open' ? 'success' : 'subtle'} size="sm" className="capitalize">
+                          {opp.status}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-ink-500">
+                        {formatDate(opp.date)} · {opp.location?.city || '—'}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-ink-700">
+                        {(opp.volunteers || []).length} / {opp.requiredVolunteers || 0} volunteers signed up
+                      </p>
+                    </Link>
+                  ))
+                )}
               </CardBody>
             </Card>
 
@@ -1185,6 +1224,43 @@ const DashboardHomePage = () => {
                 </div>
               </CardBody>
             </Card>
+
+            {/* FR-DASH-06: contribution history */}
+            <Card className="lg:col-span-12">
+              <CardHeader>
+                <h2 className="font-display text-xl font-bold">My Contribution History</h2>
+                <Badge variant="brand" size="sm">
+                  {volunteerHistory.totalHours || 0}h total
+                </Badge>
+              </CardHeader>
+              <CardBody className="space-y-2.5">
+                {(volunteerHistory.contributionHistory || []).length === 0 ? (
+                  <p className="text-xs text-ink-500">
+                    No completed contributions yet. Finished shifts will be listed here.
+                  </p>
+                ) : (
+                  [...volunteerHistory.contributionHistory]
+                    .sort((a, b) => new Date(b.date) - new Date(a.date))
+                    .slice(0, 6)
+                    .map((item) => (
+                      <div
+                        key={item._id || `${item.title}-${item.date}`}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5"
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-ink-900">
+                            {item.title || item.opportunity?.title || 'Volunteer shift'}
+                          </p>
+                          <p className="text-xs capitalize text-ink-500">
+                            {(item.type || item.opportunity?.type || 'volunteering').replace(/-/g, ' ')} · {formatDate(item.date)}
+                          </p>
+                        </div>
+                        <Badge variant="success" size="sm">{item.hours || 0}h</Badge>
+                      </div>
+                    ))
+                )}
+              </CardBody>
+            </Card>
           </div>
         )
       )}
@@ -1216,4 +1292,3 @@ const DashboardHomePage = () => {
 };
 
 export default DashboardHomePage;
-
