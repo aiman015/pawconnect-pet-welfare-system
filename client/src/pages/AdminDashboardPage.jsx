@@ -346,7 +346,7 @@ const AdminDashboardPage = () => {
                     value: overview.totalUsers || 0,
                     note: `${overview.activeUsers || 0} active accounts`,
                     icon: Users,
-                                        tone: 'bg-brand-500/15 text-brand-500',
+                                        tone: 'bg-brand-50 text-brand-500',
                   },
                   {
                     label: 'Registered Pets',
