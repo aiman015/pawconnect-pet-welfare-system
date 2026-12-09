@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IMAGES } from '../../constants/images';
 import { cn } from '../../utils/cn';
 
@@ -15,13 +15,21 @@ const SafeImage = ({
   decoding = 'async',
   ...rest
 }) => {
+  const imgRef = useRef(null);
   const [imgSrc, setImgSrc] = useState(src || fallbackSrc);
   const [loaded, setLoaded] = useState(false);
 
+  // Follow changes to the src prop
   useEffect(() => {
     setImgSrc(src || fallbackSrc);
-    setLoaded(false);
   }, [src, fallbackSrc]);
+
+  // A cached image can finish loading before onLoad is attached,
+  // so check the element directly whenever the source changes.
+  useEffect(() => {
+    const el = imgRef.current;
+    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0));
+  }, [imgSrc]);
 
   const handleError = () => {
     if (imgSrc !== fallbackSrc && fallbackSrc) {
@@ -46,6 +54,7 @@ const SafeImage = ({
         />
       )}
       <img
+        ref={imgRef}
         src={imgSrc}
         alt={alt}
         loading={loading}
@@ -64,4 +73,3 @@ const SafeImage = ({
 };
 
 export default SafeImage;
-
