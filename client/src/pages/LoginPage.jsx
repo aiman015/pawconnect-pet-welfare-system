@@ -34,8 +34,7 @@ const loginSchema = z.object({
 const DEMO_ACCOUNTS = [
   { role: 'Owner', email: 'owner@pawconnect.com', pass: 'Owner@123' },
   { role: 'Adopter', email: 'adopter@pawconnect.com', pass: 'Adopter@123' },
-  { role: 'Rescuer', email: 'rescuer@pawconnect.com', pass: 'Rescuer@123' },
-  { role: 'Volunteer', email: 'volunteer@pawconnect.com', pass: 'Volunteer@123' },
+  { role: 'Rescuer / Volunteer', email: 'rescuer@pawconnect.com', pass: 'Rescuer@123' },
   { role: 'Vet', email: 'vet@pawconnect.com', pass: 'Vet@1234' },
   { role: 'Shelter', email: 'shelter@pawconnect.com', pass: 'Shelter@123' },
   { role: 'Donor', email: 'donor@pawconnect.com', pass: 'Donor@123' },
