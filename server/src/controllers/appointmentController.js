@@ -129,6 +129,12 @@ export const createAppointment = asyncHandler(async (req, res) => {
     }
   }
 
+  // FR-VET-11: the preferred date and time must be in the future
+  const requestedAt = new Date(`${String(date).slice(0, 10)}T${String(time).trim()}:00`);
+  if (Number.isNaN(requestedAt.getTime()) || requestedAt <= new Date()) {
+    throw new ApiError(400, 'Please choose a future date and time for the appointment.');
+  }
+
   const selectedDoctor = doctor || 'Any Available Doctor';
   const parsedDate = new Date(date);
   const dayStart = new Date(parsedDate);

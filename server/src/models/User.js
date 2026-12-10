@@ -127,6 +127,10 @@ const userSchema = new mongoose.Schema(
       },
       preferredTemperament: { type: String, default: 'gentle' },
     },
+    adoptionPreferencesSaved: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -184,4 +188,3 @@ userSchema.methods.createPasswordResetToken = function createPasswordResetToken(
 const User = mongoose.model('User', userSchema);
 
 export default User;
-
