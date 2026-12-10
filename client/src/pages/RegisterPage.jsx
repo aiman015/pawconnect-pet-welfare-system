@@ -21,7 +21,6 @@ import {
   ShieldPlus,
   Stethoscope,
   User as UserIcon,
-  Users,
 } from 'lucide-react';
 import AuthLayout from '../components/layout/AuthLayout';
 import PasswordStrengthMeter from '../components/auth/PasswordStrengthMeter';
@@ -40,7 +39,6 @@ const ROLE_ICONS = {
   owner: PawPrint,
   adopter: Heart,
   rescuer: ShieldPlus,
-  volunteer: Users,
   vet: Stethoscope,
   shelter: Building2,
   donor: HandHeart,
@@ -62,7 +60,6 @@ const registerSchema = z
       'owner',
       'adopter',
       'rescuer',
-      'volunteer',
       'vet',
       'shelter',
       'donor',
