@@ -34,10 +34,14 @@ const parseMaybeJson = (val, fallback = []) => {
 const attachCompatibility = (petDoc, user) => {
   const obj =
     typeof petDoc.toObject === 'function' ? petDoc.toObject() : { ...petDoc };
-  if (user?.adoptionPreferences) {
+  const ownerId = String(obj.postedBy?._id || obj.postedBy || '');
+  const isOwnListing = user && ownerId === String(user._id);
+  if (user?.adoptionPreferencesSaved && !isOwnListing) {
     const compat = computeAdoptionCompatibility(obj, user.adoptionPreferences);
     obj.compatibilityScore = compat.score;
     obj.compatibilityReasons = compat.reasons;
+    obj.compatibilityMet = compat.met;
+    obj.compatibilityUnmet = compat.unmet;
   }
   return obj;
 };
@@ -56,6 +60,7 @@ export const getAdoptablePets = asyncHandler(async (req, res) => {
     status = 'available',
     postedByMe,
     search,
+    sort = 'newest',
     page = 1,
     limit = 12,
   } = req.query;
@@ -113,6 +118,29 @@ export const getAdoptablePets = asyncHandler(async (req, res) => {
   const limitNum = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 12));
   const skip = (pageNum - 1) * limitNum;
 
+  // FR-ADO-08: sort by compatibility score across all matching listings
+  if (sort === 'score' && req.user?.adoptionPreferencesSaved) {
+    const all = await AdoptablePet.find(filter)
+      .populate('postedBy', 'name role city phone')
+      .sort({ createdAt: -1 });
+    const scored = all
+      .map((p) => attachCompatibility(p, req.user))
+      .sort((a, b) => (b.compatibilityScore ?? -1) - (a.compatibilityScore ?? -1));
+    return apiSuccess(
+      res,
+      {
+        pets: scored.slice(skip, skip + limitNum),
+        pagination: {
+          total: scored.length,
+          page: pageNum,
+          limit: limitNum,
+          totalPages: Math.max(1, Math.ceil(scored.length / limitNum)),
+        },
+      },
+      'Adoptable pets sorted by compatibility.'
+    );
+  }
+
   const [pets, total] = await Promise.all([
     AdoptablePet.find(filter)
       .populate('postedBy', 'name role city phone')
@@ -142,7 +170,19 @@ export const getRecommendedPets = asyncHandler(async (req, res) => {
   const pets = await AdoptablePet.find({
     status: 'available',
     isApproved: true,
-  }).populate('postedBy', 'name role city phone');
+    postedBy: { $ne: req.user._id },
+  })
+    .populate('postedBy', 'name role city phone')
+    .sort({ createdAt: -1 });
+
+  // FR-ADO-09: no saved preferences -> no scores, frontend shows a prompt
+  if (!req.user.adoptionPreferencesSaved) {
+    return apiSuccess(
+      res,
+      { pets: pets.map((p) => p.toObject()), preferences: null, preferencesSaved: false },
+      'Complete your adoption preferences to see compatibility scores.'
+    );
+  }
 
   const scored = pets
     .map((p) => {
@@ -152,13 +192,15 @@ export const getRecommendedPets = asyncHandler(async (req, res) => {
         ...obj,
         compatibilityScore: compat.score,
         compatibilityReasons: compat.reasons,
+        compatibilityMet: compat.met,
+        compatibilityUnmet: compat.unmet,
       };
     })
     .sort((a, b) => b.compatibilityScore - a.compatibilityScore);
 
   return apiSuccess(
     res,
-    { pets: scored, preferences: prefs },
+    { pets: scored, preferences: prefs, preferencesSaved: true },
     'Recommended matches computed successfully.'
   );
 });
@@ -179,6 +221,7 @@ export const savePreferences = asyncHandler(async (req, res) => {
     preferredSize: req.body.preferredSize ?? user.adoptionPreferences?.preferredSize ?? 'any',
     preferredTemperament: req.body.preferredTemperament ?? user.adoptionPreferences?.preferredTemperament ?? 'gentle',
   };
+  user.adoptionPreferencesSaved = true;
 
   await user.save();
 
@@ -322,6 +365,37 @@ export const deleteAdoptablePet = asyncHandler(async (req, res) => {
   return apiSuccess(res, { id: pet._id }, 'Listing removed.');
 });
 
+export const CLOSE_LISTING_STATUSES = ['adopted', 'fostered', 'withdrawn'];
+
+export const closeAdoptablePet = asyncHandler(async (req, res) => {
+  ensureValidId(req.params.id, 'pet identifier');
+  const { status } = req.body;
+
+  const pet = await AdoptablePet.findById(req.params.id);
+  if (!pet) throw new ApiError(404, 'Listing not found.');
+
+  if (
+    pet.postedBy.toString() !== req.user._id.toString() &&
+    req.user.role !== 'admin'
+  ) {
+    throw new ApiError(403, 'Only the listing owner can close this listing.');
+  }
+
+  if (!['available', 'pending'].includes(pet.status)) {
+    throw new ApiError(409, `This listing is already closed as ${pet.status}.`);
+  }
+
+  pet.status = status;
+  await pet.save();
+
+  await AdoptionRequest.updateMany(
+    { pet: pet._id, status: 'pending' },
+    { status: 'rejected', reviewerNote: `Listing closed as ${status}.` }
+  );
+
+  return apiSuccess(res, { pet }, `Listing closed as ${status}.`);
+});
+
 export const submitAdoptionRequest = asyncHandler(async (req, res) => {
   ensureValidId(req.params.id, 'pet identifier');
   const { type = 'adopt', message = '' } = req.body;
@@ -336,10 +410,12 @@ export const submitAdoptionRequest = asyncHandler(async (req, res) => {
     );
   }
 
-  if (pet.status === 'adopted' || pet.status === 'fostered') {
+  if (pet.status !== 'available') {
     throw new ApiError(
       409,
-      `Sorry, ${pet.name} has already been ${pet.status}.`
+      pet.status === 'withdrawn'
+        ? `Sorry, the listing for ${pet.name} has been withdrawn.`
+        : `Sorry, ${pet.name} has already been ${pet.status}.`
     );
   }
 

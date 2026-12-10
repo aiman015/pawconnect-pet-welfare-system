@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 export const ADOPTION_LISTING_TYPES = ['adoption', 'foster', 'both'];
-export const ADOPTION_PET_STATUSES = ['available', 'pending', 'adopted', 'fostered'];
+export const ADOPTION_PET_STATUSES = ['available', 'pending', 'adopted', 'fostered', 'withdrawn'];
 export const ENERGY_LEVELS = ['low', 'medium', 'high'];
 
 const adoptablePetSchema = new mongoose.Schema(

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
 import {
+  CLOSE_LISTING_STATUSES,
+  closeAdoptablePet,
   createAdoptablePet,
   deleteAdoptablePet,
   getAdoptablePetById,
@@ -72,6 +74,18 @@ router.put(
   protect,
   authorizeRoles('shelter', 'rescuer', 'admin'),
   updateAdoptablePet
+);
+router.patch(
+  '/:id/close',
+  protect,
+  authorizeRoles('shelter', 'rescuer', 'admin'),
+  [
+    body('status')
+      .isIn(CLOSE_LISTING_STATUSES)
+      .withMessage('Status must be adopted, fostered or withdrawn.'),
+  ],
+  validate,
+  closeAdoptablePet
 );
 router.delete(
   '/:id',
