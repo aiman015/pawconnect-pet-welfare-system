@@ -1,11 +1,23 @@
 /**
- * Computes compatibility score (0-100) and human-readable reasons/warnings
- * comparing adopter lifestyle preferences against an AdoptablePet.
+ * FR-ADO-07: compatibility score (0-100) between an adopter's saved
+ * preferences and an AdoptablePet.
+ *
+ *   score = satisfied criteria / evaluated criteria * 100 (rounded)
+ *
+ * A criterion is evaluated only when the preference applies (for example,
+ * "children" is evaluated only if the adopter has children). Every evaluated
+ * criterion is reported in either `met` or `unmet`, so the UI can show both.
  */
 export const computeAdoptionCompatibility = (pet = {}, prefs = {}) => {
-  let score = 50; // Neutral baseline
-  const reasons = [];
+  const met = [];
+  const unmet = [];
 
+  const check = (ok, metText, unmetText) => {
+    if (ok) met.push(metText);
+    else unmet.push(unmetText);
+  };
+
+  const name = pet.name || 'This pet';
   const prefSpecies = String(prefs.preferredSpecies || 'any').toLowerCase();
   const living = String(prefs.livingType || 'house').toLowerCase();
   const hasChildren = Boolean(prefs.hasChildren);
@@ -16,122 +28,100 @@ export const computeAdoptionCompatibility = (pet = {}, prefs = {}) => {
   const prefSize = String(prefs.preferredSize || 'any').toLowerCase();
   const prefTemp = String(prefs.preferredTemperament || '').toLowerCase();
 
-  // 1. Species match
-  if (prefSpecies === 'any' || prefSpecies === pet.species) {
-    score += 12;
-    if (prefSpecies === pet.species) {
-      reasons.push(`Great fit: matches your preferred pet type (${pet.species}).`);
-    }
-  } else {
-    score -= 18;
-    reasons.push(`Note: you selected ${prefSpecies}, while ${pet.name} is a ${pet.species}.`);
-  }
-
-  // 2. Living situation vs energy & size
-  if (living === 'apartment' || living === 'hostel') {
-    if (pet.energyLevel === 'low' || pet.size === 'small') {
-      score += 12;
-      reasons.push(
-        `Great fit: ${pet.energyLevel}-energy ${pet.size} ${pet.species} adapts comfortably to ${living} living.`
-      );
-    } else if (pet.energyLevel === 'high' && pet.size === 'large') {
-      score -= 14;
-      reasons.push(
-        `Warning: high-energy large ${pet.species} may need extra daily outdoor runs from an ${living}.`
-      );
-    } else {
-      score += 4;
-    }
-  } else if (living === 'house' || living === 'farm') {
-    score += 10;
-    reasons.push(`Great fit: your ${living} gives plenty of room for play and rest.`);
-  }
-
-  // 3. Children compatibility
-  if (hasChildren) {
-    if (pet.goodWithChildren) {
-      score += 10;
-      reasons.push(`Family friendly: ${pet.name} is comfortable around children.`);
-    } else {
-      score -= 20;
-      reasons.push(`Warning: ${pet.name} prefers an adult-only or older-kids household.`);
-    }
-  }
-
-  // 4. Other pets at home
-  if (otherPets && otherPets !== 'none') {
-    if (pet.goodWithPets) {
-      score += 8;
-      reasons.push(`Social companion: ${pet.name} gets along well with other pets.`);
-    } else {
-      score -= 18;
-      reasons.push(`Warning: ${pet.name} thrives best as the only pet in the home.`);
-    }
-  }
-
-  // 5. Daily available hours vs pet care hours needed
-  const neededHours = Number(pet.dailyCareHoursNeeded) || 2;
-  if (hours >= neededHours) {
-    score += 10;
-    reasons.push(
-      `Schedule match: your ${hours}h/day covers ${pet.name}'s daily care & play needs.`
-    );
-  } else {
-    score -= 14;
-    reasons.push(
-      `Warning: ${pet.name} typically needs ~${neededHours}h/day, more daily time than you currently have.`
+  // 1. Pet type
+  if (prefSpecies !== 'any') {
+    check(
+      prefSpecies === pet.species,
+      `Pet type: ${name} is a ${pet.species}, as you prefer.`,
+      `Pet type: you prefer a ${prefSpecies}, but ${name} is a ${pet.species}.`
     );
   }
 
-  // 6. Monthly budget vs estimated care cost
-  const estCost = Number(pet.estimatedMonthlyCost) || 4000;
-  if (budget >= estCost) {
-    score += 8;
-    reasons.push(`Budget friendly: fits comfortably within your monthly care budget.`);
-  } else {
-    score -= 10;
-    reasons.push(
-      `Note: estimated monthly food & vet care (~Rs. ${estCost.toLocaleString()}) exceeds your listed budget.`
-    );
-  }
-
-  // 7. Experience vs special needs
-  if (pet.specialNeeds) {
-    if (experience === 'experienced') {
-      score += 6;
-      reasons.push(`Helpful match: your pet experience supports ${pet.name}'s special care needs.`);
-    } else if (experience === 'first-time') {
-      score -= 10;
-      reasons.push(`Note: ${pet.name} has special care needs that suit an experienced caretaker.`);
-    }
-  }
-
-  // 8. Preferred size & temperament
+  // 2. Size
   if (prefSize !== 'any' && pet.size) {
-    if (prefSize === pet.size) {
-      score += 6;
-      reasons.push(`Matches your preferred ${prefSize} size.`);
-    } else {
-      score -= 4;
-    }
-  }
-
-  if (prefTemp && Array.isArray(pet.personalityTraits)) {
-    const matchedTrait = pet.personalityTraits.find((t) =>
-      t.toLowerCase().includes(prefTemp) || prefTemp.includes(t.toLowerCase())
+    check(
+      prefSize === pet.size,
+      `Size: ${name} is ${pet.size}, as you prefer.`,
+      `Size: you prefer ${prefSize}, but ${name} is ${pet.size}.`
     );
-    if (matchedTrait) {
-      score += 8;
-      reasons.push(`Personality fit: known for being ${matchedTrait.toLowerCase()}.`);
-    }
   }
 
-  const finalScore = Math.min(100, Math.max(15, Math.round(score)));
+  // 3. Living situation
+  if (living === 'apartment' || living === 'hostel') {
+    check(
+      pet.energyLevel === 'low' || pet.size === 'small',
+      `Home: a ${pet.energyLevel}-energy ${pet.size} pet suits ${living} living.`,
+      `Home: a ${pet.energyLevel}-energy ${pet.size} pet may find ${living} living cramped.`
+    );
+  } else {
+    met.push(`Home: your ${living} gives ${name} room to play and rest.`);
+  }
+
+  // 4. Children
+  if (hasChildren) {
+    check(
+      Boolean(pet.goodWithChildren),
+      `Children: ${name} is comfortable around children.`,
+      `Children: ${name} prefers a home without young children.`
+    );
+  }
+
+  // 5. Other pets
+  if (otherPets && otherPets !== 'none') {
+    check(
+      Boolean(pet.goodWithPets),
+      `Other pets: ${name} gets along with other pets.`,
+      `Other pets: ${name} is happiest as the only pet.`
+    );
+  }
+
+  // 6. Time available
+  const neededHours = Number(pet.dailyCareHoursNeeded) || 2;
+  check(
+    hours >= neededHours,
+    `Time: your ${hours}h/day covers ${name}'s ~${neededHours}h/day of care.`,
+    `Time: ${name} needs ~${neededHours}h/day, but you have ${hours}h/day.`
+  );
+
+  // 7. Budget
+  const estCost = Number(pet.estimatedMonthlyCost) || 4000;
+  check(
+    budget >= estCost,
+    `Budget: estimated care (~Rs. ${estCost.toLocaleString()}/month) fits your budget.`,
+    `Budget: estimated care (~Rs. ${estCost.toLocaleString()}/month) is above your budget.`
+  );
+
+  // 8. Experience vs special needs
+  if (pet.specialNeeds) {
+    check(
+      experience !== 'first-time',
+      `Experience: your experience suits ${name}'s special care needs.`,
+      `Experience: ${name} has special needs that suit an experienced owner.`
+    );
+  }
+
+  // 9. Temperament
+  if (prefTemp && Array.isArray(pet.personalityTraits) && pet.personalityTraits.length) {
+    const matchedTrait = pet.personalityTraits.find(
+      (t) => t.toLowerCase().includes(prefTemp) || prefTemp.includes(t.toLowerCase())
+    );
+    check(
+      Boolean(matchedTrait),
+      `Temperament: ${name} is known for being ${String(matchedTrait).toLowerCase()}.`,
+      `Temperament: you prefer "${prefTemp}", which isn't one of ${name}'s traits.`
+    );
+  }
+
+  const evaluated = met.length + unmet.length;
+  const score = evaluated > 0 ? Math.round((met.length / evaluated) * 100) : 0;
+
   return {
-    score: finalScore,
-    reasons: reasons.slice(0, 5),
+    score,
+    met,
+    unmet,
+    // Kept for older code that stores a single list on adoption requests
+    reasons: [...met, ...unmet.map((u) => `Warning: ${u}`)],
   };
 };
 
 export default computeAdoptionCompatibility;
-
