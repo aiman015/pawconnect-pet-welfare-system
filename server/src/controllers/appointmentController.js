@@ -1,0 +1,282 @@
+import mongoose from 'mongoose';
+import Appointment from '../models/Appointment.js';
+import Clinic from '../models/Clinic.js';
+import Pet from '../models/Pet.js';
+import Notification from '../models/Notification.js';
+import ApiError from '../utils/ApiError.js';
+import asyncHandler from '../utils/asyncHandler.js';
+import { apiSuccess } from '../utils/apiResponse.js';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const parseHHMM = (str = '09:00') => {
+  const [h, m] = String(str).split(':').map((n) => Number.parseInt(n, 10));
+  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+};
+
+const formatHHMM = (mins) => {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+// @desc    Get available & booked time slots for a clinic/doctor on a date
+// @route   GET /api/v1/appointments/slots
+// @access  Public
+export const getClinicAvailableSlots = asyncHandler(async (req, res) => {
+  const { clinicId, date, doctor } = req.query;
+  if (!clinicId || !mongoose.Types.ObjectId.isValid(clinicId)) {
+    throw new ApiError(400, 'Valid clinicId is required.');
+  }
+  if (!date) {
+    throw new ApiError(400, 'Date (YYYY-MM-DD) is required.');
+  }
+
+  const clinic = await Clinic.findById(clinicId);
+  if (!clinic) {
+    throw new ApiError(404, 'Clinic not found.');
+  }
+
+  const targetDate = new Date(date);
+  if (Number.isNaN(targetDate.getTime())) {
+    throw new ApiError(400, 'Invalid date provided.');
+  }
+
+  const dayName = WEEKDAYS[targetDate.getDay()];
+  const dayTiming = (clinic.timings || []).find((t) => t.day === dayName);
+
+  if (!clinic.isEmergency && dayTiming?.isClosed) {
+    return apiSuccess(
+      res,
+      { dayName, isClosed: true, slots: [] },
+      'Clinic is closed on this day.'
+    );
+  }
+
+  let openMins = clinic.isEmergency ? 8 * 60 : parseHHMM(dayTiming?.open || '09:00');
+  let closeMins = clinic.isEmergency ? 22 * 60 : parseHHMM(dayTiming?.close || '20:00');
+
+  // Refine bounds if specific doctor has an availability window like "09:00–19:00"
+  if (doctor && doctor !== 'Any Available Doctor') {
+    const docObj = (clinic.doctors || []).find((d) => d.name === doctor);
+    const timeMatch = docObj?.availability?.match(/(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})/);
+    if (timeMatch) {
+      openMins = Math.max(openMins, parseHHMM(timeMatch[1]));
+      closeMins = Math.min(closeMins, parseHHMM(timeMatch[2]));
+    }
+  }
+
+  if (closeMins <= openMins) {
+    closeMins = openMins + 8 * 60;
+  }
+
+  const dayStart = new Date(targetDate);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(targetDate);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  const apptQuery = {
+    clinic: clinic._id,
+    date: { $gte: dayStart, $lte: dayEnd },
+    status: { $in: ['pending', 'confirmed'] },
+  };
+  if (doctor && doctor !== 'Any Available Doctor') {
+    apptQuery.doctor = doctor;
+  }
+
+  const booked = await Appointment.find(apptQuery).select('time');
+  const bookedSet = new Set(booked.map((b) => b.time));
+
+  const slots = [];
+  for (let mins = openMins; mins < closeMins; mins += 60) {
+    const timeStr = formatHHMM(mins);
+    slots.push({
+      time: timeStr,
+      isBooked: bookedSet.has(timeStr),
+    });
+  }
+
+  return apiSuccess(
+    res,
+    { dayName, isClosed: false, slots },
+    'Available slots fetched.'
+  );
+});
+
+export const createAppointment = asyncHandler(async (req, res) => {
+  const { clinic: clinicId, doctor, pet: petId, date, time, reason } = req.body;
+
+  if (!mongoose.Types.ObjectId.isValid(clinicId)) {
+    throw new ApiError(400, 'Invalid clinic identifier.');
+  }
+
+  const clinic = await Clinic.findById(clinicId);
+  if (!clinic) {
+    throw new ApiError(404, 'Selected veterinary clinic not found.');
+  }
+
+  let validPet = null;
+  if (petId) {
+    if (!mongoose.Types.ObjectId.isValid(petId)) {
+      throw new ApiError(400, 'Invalid pet identifier.');
+    }
+    validPet = await Pet.findById(petId);
+    if (!validPet || !validPet.isActive) {
+      throw new ApiError(404, 'Selected pet profile not found.');
+    }
+    if (validPet.owner.toString() !== req.user._id.toString()) {
+      throw new ApiError(403, 'You can only book appointments for your own pets.');
+    }
+  }
+
+  const selectedDoctor = doctor || 'Any Available Doctor';
+  const parsedDate = new Date(date);
+  const dayStart = new Date(parsedDate);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(parsedDate);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  const conflict = await Appointment.findOne({
+    clinic: clinic._id,
+    doctor: selectedDoctor,
+    date: { $gte: dayStart, $lte: dayEnd },
+    time,
+    status: { $in: ['pending', 'confirmed'] },
+  });
+  if (conflict) {
+    throw new ApiError(
+      409,
+      `The ${time} slot with ${selectedDoctor} on this date is already booked. Please choose a free time slot.`
+    );
+  }
+
+  const appointment = await Appointment.create({
+    clinic: clinic._id,
+    doctor: selectedDoctor,
+    user: req.user._id,
+    pet: validPet?._id || undefined,
+    date: parsedDate,
+    time,
+    reason,
+    status: 'pending',
+  });
+
+  // Notify clinic owner (vet)
+  await Notification.create({
+    user: clinic.owner,
+    type: 'system',
+    severity: 'upcoming',
+    title: `New Appointment Request: ${clinic.name}`,
+    message: `${req.user.name} requested a visit${validPet ? ` for ${validPet.name}` : ''} at ${time}.`,
+    link: '/vet-console',
+    relatedId: appointment._id,
+  });
+
+  const populated = await Appointment.findById(appointment._id)
+    .populate('clinic', 'name city area address phone')
+    .populate('pet', 'name species photo');
+
+  return apiSuccess(
+    res,
+    { appointment: populated },
+    'Appointment request submitted! The clinic will confirm shortly.',
+    201
+  );
+});
+
+export const getMyAppointments = asyncHandler(async (req, res) => {
+  const appointments = await Appointment.find({ user: req.user._id })
+    .populate('clinic', 'name city area address phone isEmergency')
+    .populate('pet', 'name species photo')
+    .sort({ date: -1, createdAt: -1 });
+
+  return apiSuccess(
+    res,
+    { appointments },
+    'Appointments fetched successfully.'
+  );
+});
+
+export const getClinicAppointments = asyncHandler(async (req, res) => {
+  let clinicFilter = {};
+  if (req.user.role !== 'admin') {
+    const myClinics = await Clinic.find({ owner: req.user._id }).select('_id');
+    const ids = myClinics.map((c) => c._id);
+    clinicFilter = { clinic: { $in: ids } };
+  }
+
+  const appointments = await Appointment.find(clinicFilter)
+    .populate('clinic', 'name city area')
+    .populate('user', 'name email phone')
+    .populate('pet', 'name species breed photo')
+    .sort({ createdAt: -1 });
+
+  return apiSuccess(
+    res,
+    { appointments },
+    'Clinic appointment requests fetched successfully.'
+  );
+});
+
+export const updateAppointmentStatus = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { status, vetResponseNote } = req.body;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ApiError(400, 'Invalid appointment identifier.');
+  }
+
+  const appointment = await Appointment.findById(id).populate('clinic', 'owner name');
+  if (!appointment) {
+    throw new ApiError(404, 'Appointment not found.');
+  }
+
+  const isBookingUser =
+    appointment.user.toString() === req.user._id.toString();
+  const isClinicOwner =
+    appointment.clinic?.owner?.toString() === req.user._id.toString();
+  const isAdmin = req.user.role === 'admin';
+
+  if (status === 'cancelled') {
+    if (!isBookingUser && !isClinicOwner && !isAdmin) {
+      throw new ApiError(403, 'You do not have permission to cancel this appointment.');
+    }
+  } else {
+    if (!isClinicOwner && !isAdmin) {
+      throw new ApiError(
+        403,
+        'Only the veterinary clinic or an administrator can update appointment status.'
+      );
+    }
+  }
+
+  appointment.status = status;
+  if (vetResponseNote !== undefined) {
+    appointment.vetResponseNote = vetResponseNote;
+  }
+  await appointment.save();
+
+  if (isClinicOwner || isAdmin) {
+    await Notification.create({
+      user: appointment.user,
+      type: 'system',
+      severity: status === 'confirmed' ? 'done' : status === 'rejected' ? 'overdue' : 'info',
+      title: `Appointment ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+      message: `${appointment.clinic?.name || 'Veterinary clinic'} marked your request as ${status}.`,
+      link: '/appointments',
+      relatedId: appointment._id,
+    });
+  }
+
+  const populated = await Appointment.findById(appointment._id)
+    .populate('clinic', 'name city area address phone')
+    .populate('user', 'name email phone')
+    .populate('pet', 'name species photo');
+
+  return apiSuccess(
+    res,
+    { appointment: populated },
+    `Appointment marked as ${status}.`
+  );
+});
+
