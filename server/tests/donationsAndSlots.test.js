@@ -105,7 +105,10 @@ describe('Atomic Campaign Donations and Clinic Appointment Slot Double-Booking G
       ],
     });
 
-    const bookingDate = '2026-12-15';
+    // Always a week ahead, so the "future date" rule (FR-VET-11) never fails the test
+    const bookingDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
 
     const slotsBefore = await request(app)
       .get('/api/v1/appointments/slots')
