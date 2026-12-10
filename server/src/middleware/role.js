@@ -2,7 +2,7 @@ import ApiError from '../utils/ApiError.js';
 
 /**
  * Role-based access control middleware.
- * Supported roles: owner, adopter, rescuer, volunteer, vet, shelter, donor, admin
+ * Supported roles: owner, adopter, rescuer (rescuer / volunteer), vet, shelter, donor, admin
  */
 export const authorizeRoles = (...allowedRoles) => {
   return (req, _res, next) => {

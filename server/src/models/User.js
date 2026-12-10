@@ -8,7 +8,6 @@ export const USER_ROLES = [
   'owner',
   'adopter',
   'rescuer',
-  'volunteer',
   'vet',
   'shelter',
   'donor',

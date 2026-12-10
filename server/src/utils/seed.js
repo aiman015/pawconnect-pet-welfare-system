@@ -73,7 +73,7 @@ const DEMO_USERS = [
     name: 'Hamza Siddiqui',
     email: 'volunteer@pawconnect.com',
     password: 'Volunteer@123',
-    role: 'volunteer',
+    role: 'rescuer',
     phone: '+92 303 4445566',
     city: 'Rawalpindi',
     area: 'Chaklala Scheme III',
@@ -277,8 +277,8 @@ const runSeed = async () => {
       }
       if (demo.role === 'owner') ownerUser = user;
       if (demo.role === 'adopter') adopterUser = user;
-      if (demo.role === 'rescuer') rescuerUser = user;
-      if (demo.role === 'volunteer') volunteerUser = user;
+      if (demo.email === 'rescuer@pawconnect.com') rescuerUser = user;
+      if (demo.email === 'volunteer@pawconnect.com') volunteerUser = user;
       if (demo.role === 'shelter') shelterUser = user;
       if (demo.role === 'vet') vetUser = user;
       if (demo.role === 'donor') donorUser = user;
