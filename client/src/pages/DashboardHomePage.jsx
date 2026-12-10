@@ -552,7 +552,7 @@ const DashboardHomePage = () => {
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Left Bento Span 7: Today's Tasks & Pet Profiles */}
-            <div className="space-y-6 lg:col-span-7">
+            <div className="min-w-0 space-y-6 lg:col-span-7">
               <Card>
                 <CardHeader>
                   <div>
@@ -666,7 +666,7 @@ const DashboardHomePage = () => {
             </div>
 
             {/* Right Bento Span 5: Vaccines & Vet Appointments */}
-            <div className="space-y-6 lg:col-span-5">
+            <div className="min-w-0 space-y-6 lg:col-span-5">
               <Card>
                 <CardHeader>
                   <h2 className="font-display text-lg font-bold text-ink-900">
