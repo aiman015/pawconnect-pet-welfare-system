@@ -29,7 +29,15 @@ import { useAuth } from '../../hooks/useAuth';
 import { resolveMediaUrl } from '../../utils/media';
 import {
   applyServerErrors,
+  dateField,
+  emailField,
+  firstFormError,
   getFriendlyErrorMessage,
+  numberField,
+  optionalText,
+  personNameField,
+  phoneField,
+  todayInput,
 } from '../../utils/validators';
 import { cn } from '../../utils/cn';
 import { IMAGES } from '../../constants/images';
@@ -41,56 +49,101 @@ const STEPS = [
   { id: 3, label: 'Photo', icon: Camera },
 ];
 
-const petFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Pet name is required')
-    .max(60, 'Pet name cannot exceed 60 characters'),
-  species: z.enum([
-    'dog',
-    'cat',
-    'bird',
-    'rabbit',
-    'fish',
-    'turtle',
-    'hamster',
-    'other',
-  ]),
-  breed: z.string().trim().max(80).optional(),
-  gender: z.enum(['male', 'female', 'unknown']),
-  dateOfBirth: z.string().optional(),
-  weightValue: z.string().optional(),
-  weightUnit: z.enum(['kg', 'g', 'lbs']),
-  color: z.string().trim().max(60).optional(),
-  vaccinationStatus: z.enum([
-    'up_to_date',
-    'due_soon',
-    'overdue',
-    'not_applicable',
-    'unknown',
-  ]),
-  lastCheckupDate: z.string().optional(),
-  allergiesText: z.string().optional(),
-  medicalConditionsText: z.string().optional(),
-  specialCare: z.string().max(1000, 'Cannot exceed 1000 characters').optional(),
-  vaccinations: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1, 'Vaccine name required'),
-        date: z.string().min(1, 'Date required'),
-        nextDueDate: z.string().optional(),
-        notes: z.string().optional(),
-      })
-    )
-    .optional(),
-  ownerName: z.string().trim().max(80).optional(),
-  ownerPhone: z.string().trim().max(25).optional(),
-  ownerEmail: z.string().trim().max(120).optional(),
-  emergencyName: z.string().trim().max(80).optional(),
-  emergencyPhone: z.string().trim().max(25).optional(),
-  emergencyRelation: z.string().trim().max(60).optional(),
-});
+const WEIGHT_LIMITS = { kg: 150, g: 150000, lbs: 330 };
+
+const petFormSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Pet name is required.')
+      .max(60, 'Pet name cannot exceed 60 characters.')
+      .refine((v) => /[\p{L}\p{N}]/u.test(v), 'Pet name must contain letters or numbers.'),
+    species: z.enum(
+      ['dog', 'cat', 'bird', 'rabbit', 'fish', 'turtle', 'hamster', 'other'],
+      { errorMap: () => ({ message: 'Please choose a species.' }) }
+    ),
+    breed: optionalText('Breed', 80),
+    gender: z.enum(['male', 'female', 'unknown']),
+    dateOfBirth: dateField('Date of birth', { when: 'past', minYear: 1980 }),
+    weightValue: numberField('Weight', { min: 0.01, max: 150000 }),
+    weightUnit: z.enum(['kg', 'g', 'lbs']),
+    color: optionalText('Color', 60),
+    vaccinationStatus: z.enum([
+      'up_to_date',
+      'due_soon',
+      'overdue',
+      'not_applicable',
+      'unknown',
+    ]),
+    lastCheckupDate: dateField('Last vet checkup', { when: 'past', minYear: 1980 }),
+    allergiesText: optionalText('Allergies', 300),
+    medicalConditionsText: optionalText('Medical conditions', 300),
+    specialCare: z.string().max(1000, 'Cannot exceed 1000 characters').optional(),
+    vaccinations: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1, 'Vaccine name is required.').max(80, 'Vaccine name is too long.'),
+            date: dateField('Vaccination date', { required: true, when: 'past', minYear: 1980 }),
+            nextDueDate: dateField('Next due date', { minYear: 1980 }),
+            notes: z.string().max(200, 'Notes cannot exceed 200 characters.').optional(),
+          })
+          .refine((v) => !v.nextDueDate || !v.date || v.nextDueDate > v.date, {
+            path: ['nextDueDate'],
+            message: 'Next due date must be after the vaccination date.',
+          })
+      )
+      .optional(),
+    ownerName: personNameField('Owner name', { required: false }),
+    ownerPhone: phoneField(),
+    ownerEmail: emailField(),
+    emergencyName: personNameField('Emergency contact name', { required: false }),
+    emergencyPhone: phoneField({ label: 'Emergency phone' }),
+    emergencyRelation: optionalText('Relation', 60),
+  })
+  .superRefine((v, ctx) => {
+    if (v.weightValue) {
+      const max = WEIGHT_LIMITS[v.weightUnit] || 150;
+      if (Number(v.weightValue) > max) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['weightValue'],
+          message: `Weight cannot be more than ${max} ${v.weightUnit}.`,
+        });
+      }
+    }
+    if (v.dateOfBirth && v.lastCheckupDate && v.lastCheckupDate < v.dateOfBirth) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['lastCheckupDate'],
+        message: 'Last checkup cannot be before the date of birth.',
+      });
+    }
+    (v.vaccinations || []).forEach((vac, index) => {
+      if (v.dateOfBirth && vac.date && vac.date < v.dateOfBirth) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['vaccinations', index, 'date'],
+          message: 'Vaccination date cannot be before the date of birth.',
+        });
+      }
+    });
+    if (v.emergencyPhone && !v.emergencyName) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['emergencyName'],
+        message: 'Add the name of the emergency contact for this number.',
+      });
+    }
+    if (v.emergencyName && !v.emergencyPhone) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['emergencyPhone'],
+        message: 'Add a phone number for the emergency contact.',
+      });
+    }
+  });
 
 const toInputDate = (val) => {
   if (!val) return '';
@@ -104,6 +157,8 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
   const isEditing = Boolean(initialPet?._id || initialPet?.id);
   const [step, setStep] = useState(0);
   const [photoFile, setPhotoFile] = useState(null);
+  // true when the owner pressed "Remove" on the current saved photo
+  const [photoRemoved, setPhotoRemoved] = useState(false);
 
   const {
     register,
@@ -148,6 +203,7 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
     if (!isOpen) return;
     setStep(0);
     setPhotoFile(null);
+    setPhotoRemoved(false);
 
     if (initialPet) {
       reset({
@@ -208,14 +264,53 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
 
   const handleNextStep = async () => {
     const fieldsPerStep = {
-      0: ['name', 'species', 'gender'],
-      1: ['vaccinationStatus', 'specialCare', 'vaccinations'],
-      2: ['ownerName', 'ownerPhone', 'ownerEmail', 'emergencyName'],
+      0: ['name', 'species', 'gender', 'breed', 'color', 'dateOfBirth', 'weightValue', 'weightUnit'],
+      1: [
+        'vaccinationStatus',
+        'lastCheckupDate',
+        'allergiesText',
+        'medicalConditionsText',
+        'specialCare',
+        'vaccinations',
+      ],
+      2: [
+        'ownerName',
+        'ownerPhone',
+        'ownerEmail',
+        'emergencyName',
+        'emergencyPhone',
+        'emergencyRelation',
+      ],
     };
     const valid = await trigger(fieldsPerStep[step] || []);
     if (valid) {
       setStep((prev) => Math.min(STEPS.length - 1, prev + 1));
+    } else {
+      toast.error('Please fix the highlighted fields before continuing.');
     }
+  };
+
+  // Jump back to the step that holds the first invalid field.
+  const onInvalid = (formErrors) => {
+    const stepOf = {
+      name: 0, species: 0, gender: 0, breed: 0, color: 0, dateOfBirth: 0, weightValue: 0, weightUnit: 0,
+      vaccinationStatus: 1, lastCheckupDate: 1, allergiesText: 1, medicalConditionsText: 1, specialCare: 1, vaccinations: 1,
+      ownerName: 2, ownerPhone: 2, ownerEmail: 2, emergencyName: 2, emergencyPhone: 2, emergencyRelation: 2,
+    };
+    const firstField = Object.keys(formErrors)[0];
+    if (firstField in stepOf) setStep(stepOf[firstField]);
+    toast.error(firstFormError(formErrors) || 'Please fix the highlighted fields.');
+  };
+
+  const handlePhotoChange = (file) => {
+    if (file instanceof File) {
+      setPhotoFile(file);
+      setPhotoRemoved(false);
+      return;
+    }
+    // "Remove" pressed: drop a newly chosen file, and also the saved photo
+    setPhotoFile(null);
+    setPhotoRemoved(true);
   };
 
   const onSubmit = async (values) => {
@@ -228,6 +323,8 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
         dateOfBirth: values.dateOfBirth || undefined,
         weight: values.weightValue
           ? { value: Number(values.weightValue), unit: values.weightUnit }
+          : isEditing
+          ? { value: '' }
           : undefined,
         color: values.color,
         vaccinationStatus: values.vaccinationStatus,
@@ -264,6 +361,11 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
           { headers: { 'Content-Type': 'multipart/form-data' } }
         );
         savedPet = photoRes.data.data.pet;
+      } else if (isEditing && photoRemoved && savedPet.photo) {
+        const removeRes = await api.delete(
+          `/pets/${savedPet._id || savedPet.id}/photo`
+        );
+        savedPet = removeRes.data.data.pet;
       }
 
       toast.success(
@@ -279,11 +381,12 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
     }
   };
 
-  const existingPhoto = resolveMediaUrl(initialPet?.photo);
+  const existingPhoto = photoRemoved ? null : resolveMediaUrl(initialPet?.photo);
+  const today = todayInput();
 
   return (
     <Modal
-      image={IMAGES.DOG_CAT_PLAY}
+      image={IMAGES.DOG_CAT_FRIENDS}
       eyebrow="Pet profile"
       isOpen={isOpen}
       onClose={onClose}
@@ -312,7 +415,7 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
           ) : (
             <Button
               type="button"
-              onClick={handleSubmit(onSubmit)}
+              onClick={handleSubmit(onSubmit, onInvalid)}
               loading={isSubmitting}
               leftIcon={<Check className="h-4 w-4" />}
             >
@@ -353,7 +456,7 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
         })}
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate>
         <AnimatePresence mode="wait">
           {step === 0 && (
             <motion.div
@@ -399,6 +502,7 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                 <Input
                   label="Color / Markings"
                   placeholder="e.g., Honey Gold"
+                  error={errors.color?.message}
                   {...register('color')}
                 />
               </div>
@@ -407,14 +511,22 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                 <Input
                   label="Date of Birth"
                   type="date"
+                  max={today}
+                  min="1980-01-01"
+                  error={errors.dateOfBirth?.message}
                   {...register('dateOfBirth')}
                 />
                 <Input
                   label="Weight"
                   type="number"
-                  step="0.1"
-                  min="0"
+                  step="0.01"
+                  min="0.01"
+                  inputMode="decimal"
                   placeholder="e.g., 12.5"
+                  error={errors.weightValue?.message}
+                  onKeyDown={(e) => {
+                    if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault();
+                  }}
                   {...register('weightValue')}
                 />
                 <Select
@@ -453,6 +565,9 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                 <Input
                   label="Last Vet Checkup"
                   type="date"
+                  max={today}
+                  min="1980-01-01"
+                  error={errors.lastCheckupDate?.message}
                   {...register('lastCheckupDate')}
                 />
               </div>
@@ -461,11 +576,13 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                 <Input
                   label="Allergies (comma separated)"
                   placeholder="e.g., Chicken, Dust"
+                  error={errors.allergiesText?.message}
                   {...register('allergiesText')}
                 />
                 <Input
                   label="Medical Conditions (comma separated)"
                   placeholder="e.g., Sensitive stomach"
+                  error={errors.medicalConditionsText?.message}
                   {...register('medicalConditionsText')}
                 />
               </div>
@@ -524,6 +641,9 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                         <div className="sm:col-span-3">
                           <Input
                             type="date"
+                            title="Date given"
+                            max={today}
+                            min="1980-01-01"
                             error={errors.vaccinations?.[index]?.date?.message}
                             {...register(`vaccinations.${index}.date`)}
                           />
@@ -532,6 +652,8 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                           <Input
                             type="date"
                             title="Next Due Date"
+                            min="1980-01-01"
+                            error={errors.vaccinations?.[index]?.nextDueDate?.message}
                             {...register(`vaccinations.${index}.nextDueDate`)}
                           />
                         </div>
@@ -566,9 +688,26 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                   Owner Contact Details
                 </p>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <Input label="Name" {...register('ownerName')} />
-                  <Input label="Phone" {...register('ownerPhone')} />
-                  <Input label="Email" type="email" {...register('ownerEmail')} />
+                  <Input
+                    label="Name"
+                    error={errors.ownerName?.message}
+                    {...register('ownerName')}
+                  />
+                  <Input
+                    label="Phone"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="0300 1234567"
+                    error={errors.ownerPhone?.message}
+                    {...register('ownerPhone')}
+                  />
+                  <Input
+                    label="Email"
+                    type="email"
+                    placeholder="name@example.com"
+                    error={errors.ownerEmail?.message}
+                    {...register('ownerEmail')}
+                  />
                 </div>
               </div>
 
@@ -580,16 +719,21 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                   <Input
                     label="Contact Name"
                     placeholder="Backup person or vet"
+                    error={errors.emergencyName?.message}
                     {...register('emergencyName')}
                   />
                   <Input
                     label="Emergency Phone"
-                    placeholder="+92 300 ..."
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="+92 300 1234567"
+                    error={errors.emergencyPhone?.message}
                     {...register('emergencyPhone')}
                   />
                   <Input
                     label="Relation"
                     placeholder="e.g., Family / Primary Vet"
+                    error={errors.emergencyRelation?.message}
                     {...register('emergencyRelation')}
                   />
                 </div>
@@ -610,11 +754,21 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
                 helperText="PNG, JPG, WEBP or GIF up to 2MB"
                 maxSizeMB={2}
                 value={photoFile || existingPhoto || null}
-                onChange={setPhotoFile}
+                onChange={handlePhotoChange}
+                changeLabel="Change Photo"
+                cropAspect={4 / 3}
               />
+              {isEditing && photoRemoved && initialPet?.photo && !photoFile && (
+                <p className="rounded-xl bg-accent-50 px-3 py-2 text-xs font-semibold text-ink-900">
+                  The current photo will be removed when you save. Choose a
+                  new photo above if you want to replace it instead.
+                </p>
+              )}
               <p className="text-xs text-ink-700">
-                You can also update or replace this photo anytime from the Pet
-                Detail page.
+                A new photo opens in <strong>Adjust</strong> so you can drag
+                and zoom it to fit. Use <strong>Adjust</strong> again to
+                re-frame it, <strong>Change Photo</strong> to replace it or{' '}
+                <strong>Remove</strong> to delete it.
               </p>
             </motion.div>
           )}

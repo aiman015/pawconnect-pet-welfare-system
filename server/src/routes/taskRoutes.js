@@ -43,7 +43,19 @@ const createTaskRules = [
     .notEmpty()
     .withMessage('Due date is required.')
     .isISO8601()
-    .withMessage('Invalid due date.'),
+    .withMessage('Invalid due date.')
+    .bail()
+    .custom((value, { req }) => {
+      // New tasks are scheduled for now or later, never in the past.
+      const [y, m, d] = String(value).slice(0, 10).split('-').map(Number);
+      const [hh, mm] = String(req.body.time || '09:00').split(':').map(Number);
+      const when = new Date(y, m - 1, d, hh || 0, mm || 0);
+      if (Number.isNaN(when.getTime())) throw new Error('Invalid due date.');
+      if (when.getTime() < Date.now() - 2 * 60_000) {
+        throw new Error('Due date and time cannot be in the past.');
+      }
+      return true;
+    }),
   body('time')
     .optional({ values: 'falsy' })
     .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
@@ -55,6 +67,10 @@ const createTaskRules = [
 ];
 
 const updateTaskRules = [
+  body('dueDate')
+    .optional()
+    .isISO8601()
+    .withMessage('Invalid due date.'),
   body('title')
     .optional()
     .trim()

@@ -130,18 +130,18 @@ const MyAppointmentsPage = () => {
 
                     <Link
                       to={`/vets/${appt.clinic?._id}`}
-                      className="block font-display text-xl font-bold text-ink-900 hover:bg-brand-500"
+                      className="block font-display text-xl font-bold text-ink-900 hover:text-brand-500"
                     >
                       {appt.clinic?.name || 'Veterinary Clinic'}
                     </Link>
 
                     <div className="flex flex-wrap gap-4 text-xs font-bold text-ink-700">
                       <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 bg-brand-500" />
+                        <Calendar className="h-3.5 w-3.5 text-brand-500" />
                         {formatDate(appt.date)}
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 bg-accent-500" />
+                        <Clock className="h-3.5 w-3.5 text-accent-500" />
                         {appt.time}
                       </span>
                       <span>Doctor: {appt.doctor}</span>
@@ -153,7 +153,7 @@ const MyAppointmentsPage = () => {
 
                     {appt.clinic?.address && (
                       <p className="flex items-center gap-1.5 text-xs text-ink-700">
-                        <MapPin className="h-3.5 w-3.5 bg-brand-500" />
+                        <MapPin className="h-3.5 w-3.5 text-brand-500" />
                         {appt.clinic.address}
                       </p>
                     )}

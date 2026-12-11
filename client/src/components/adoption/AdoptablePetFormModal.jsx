@@ -11,24 +11,57 @@ import { PET_SPECIES } from '../../constants/theme';
 import { useAuth } from '../../hooks/useAuth';
 import {
   applyServerErrors,
+  firstFormError,
   getFriendlyErrorMessage,
   isValidImageFile,
+  numberField,
 } from '../../utils/validators';
+
+// Accepts "8 months", "1.5 years", "3 weeks", or words like "Adult" / "Puppy".
+const AGE_PATTERN =
+  /^(\d+(\.\d+)?)\s*(day|days|week|weeks|wk|wks|month|months|mo|mos|year|years|yr|yrs)$/i;
+const AGE_WORDS = /^(newborn|baby|puppy|kitten|young|juvenile|adult|senior|unknown)$/i;
+
+const isValidAgeText = (value) => {
+  const v = String(value || '').trim();
+  if (AGE_WORDS.test(v)) return true;
+  const match = AGE_PATTERN.exec(v);
+  if (!match) return false;
+  const amount = Number(match[1]);
+  const unit = match[3].toLowerCase();
+  if (amount <= 0) return false;
+  if (unit.startsWith('y')) return amount <= 30;
+  if (unit.startsWith('mo') || unit.startsWith('month')) return amount <= 360;
+  if (unit.startsWith('w')) return amount <= 1560;
+  return amount <= 10950;
+};
 
 const adoptableSchema = z.object({
   name: z.string().trim().min(1, 'Pet name is required').max(60),
   species: z.string().min(1, 'Species is required'),
   breed: z.string().trim().max(80).optional(),
-  age: z.string().trim().min(1, 'Age is required'),
+  age: z
+    .string()
+    .trim()
+    .min(1, 'Age is required')
+    .refine(
+      (v) => isValidAgeText(v),
+      'Enter age like "8 months" or "2 years" (no negative numbers), or Puppy / Adult / Senior'
+    ),
   size: z.enum(['small', 'medium', 'large']),
   gender: z.enum(['male', 'female', 'unknown']),
-  city: z.string().trim().min(2, 'City is required'),
+  city: z
+    .string()
+    .trim()
+    .min(2, 'City is required')
+    .max(60, 'City cannot exceed 60 characters')
+    .refine((v) => /^[\p{L}][\p{L}\s.'-]*$/u.test(v), 'City can only contain letters and spaces'),
   listingType: z.enum(['adoption', 'foster', 'both']),
   energyLevel: z.enum(['low', 'medium', 'high']),
   vaccinationStatus: z.string(),
   healthStatus: z.string().trim().optional(),
   personalityTraitsText: z.string().optional(),
-  adoptionFee: z.string().optional(),
+  adoptionFee: numberField('Adoption fee', { max: 500000, integer: true }),
   specialNeeds: z.string().trim().optional(),
   rescueStory: z.string().trim().max(1500).optional(),
   goodWithChildren: z.boolean(),
@@ -132,9 +165,13 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
     }
   };
 
+  const onInvalid = (formErrors) => {
+    toast.error(firstFormError(formErrors) || 'Please fix the highlighted fields.');
+  };
+
   return (
     <Modal
-      image={IMAGES.BEAGLE}
+      image={IMAGES.PETS_AT_HOME}
       eyebrow="Adoption & foster"
       isOpen={isOpen}
       onClose={onClose}
@@ -147,7 +184,7 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
             Cancel
           </Button>
           <Button
-            onClick={handleSubmit(onSubmit)}
+            onClick={handleSubmit(onSubmit, onInvalid)}
             loading={isSubmitting}
             leftIcon={<Check className="h-4 w-4" />}
           >
@@ -156,7 +193,7 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
         </>
       }
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-3">
           <Input
             label="Pet Name"
@@ -170,7 +207,12 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
             options={PET_SPECIES}
             {...register('species')}
           />
-          <Input label="Breed" placeholder="e.g., Golden Mix" {...register('breed')} />
+          <Input
+            label="Breed"
+            placeholder="e.g., Golden Mix"
+            error={errors.breed?.message}
+            {...register('breed')}
+          />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-4">
@@ -230,6 +272,12 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
             label="Adoption Fee (PKR)"
             type="number"
             min="0"
+            step="1"
+            inputMode="numeric"
+            error={errors.adoptionFee?.message}
+            onKeyDown={(e) => {
+              if (['-', '+', 'e', 'E', '.'].includes(e.key)) e.preventDefault();
+            }}
             {...register('adoptionFee')}
           />
         </div>

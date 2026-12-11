@@ -11,7 +11,7 @@ import {
   startOfWeek,
   subMonths,
 } from 'date-fns';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Card } from '../ui';
 import { cn } from '../../utils/cn';
 
@@ -95,53 +95,79 @@ const CareCalendar = ({
             : false;
           const today = isToday(day);
 
+          const completed = summary?.completed || 0;
+          const upcoming = summary?.upcoming || 0;
+          const overdue = summary?.overdue || 0;
+          const total = completed + upcoming + overdue;
+          const allDone = total > 0 && completed === total;
+          const titleParts = [
+            completed && `${completed} done`,
+            upcoming && `${upcoming} upcoming`,
+            overdue && `${overdue} overdue`,
+          ].filter(Boolean);
+
           return (
             <button
               key={dayKey}
               type="button"
-              onClick={() =>
-                onSelectDate?.(selected ? '' : dayKey)
+              title={
+                titleParts.length
+                  ? `${format(day, 'EEE, MMM d')}: ${titleParts.join(', ')}`
+                  : format(day, 'EEE, MMM d')
               }
+              aria-label={`${format(day, 'EEEE, MMMM d')}${
+                titleParts.length ? `, ${titleParts.join(', ')}` : ', no tasks'
+              }`}
+              aria-pressed={selected}
+              onClick={() => onSelectDate?.(selected ? '' : dayKey)}
               className={cn(
-                'flex min-h-[3.3rem] flex-col items-center justify-between rounded-xl border p-1.5 text-xs transition',
+                'flex min-h-[3.3rem] flex-col items-center justify-between rounded-xl border p-1 text-xs transition sm:p-1.5',
                 !inMonth && 'opacity-40',
                 selected
-                  ? 'text-brand-500 bg-brand-500 text-ivory shadow-soft-sm'
+                  ? 'border-brand-500 bg-brand-500 text-white shadow-soft-sm'
+                  : allDone
+                  ? 'border-success/50 bg-success-50 text-ink-900 hover:bg-success-100'
                   : today
-                  ? 'text-accent-500 bg-accent-50/70 text-ink-900 hover:bg-accent-50'
-                  : 'text-ink-700/10 bg-surface-2/30 text-ink-900 hover:bg-surface-2/75'
+                  ? 'border-accent-500 bg-accent-50/70 text-ink-900 hover:bg-accent-50'
+                  : 'border-ink-700/10 bg-surface-2/30 text-ink-900 hover:bg-surface-2/75'
               )}
             >
               <span
                 className={cn(
                   'font-bold',
-                  selected ? 'bg-ivory' : 'text-ink-900'
+                  selected ? 'text-white' : 'text-ink-900'
                 )}
               >
                 {format(day, 'd')}
               </span>
 
-              {/* Colored Dots: green completed, yellow upcoming, red overdue */}
+              {/* Bottom row: ✓ done chip, yellow upcoming dot, red overdue dot */}
               <div className="flex items-center gap-1">
-                {summary?.completed > 0 && (
+                {completed > 0 && (
                   <span
-                    title={`${summary.completed} completed`}
+                    className={cn(
+                      'inline-flex h-4 items-center gap-px rounded-full px-1 text-[9px] font-extrabold leading-none',
+                      selected ? 'bg-white text-brand-500' : 'bg-success-700 text-white'
+                    )}
+                  >
+                    <Check className="h-2.5 w-2.5 stroke-[3.5]" />
+                    {completed > 1 ? completed : ''}
+                  </span>
+                )}
+                {upcoming > 0 && (
+                  <span
                     className={cn(
                       'h-2 w-2 rounded-full',
-                      selected ? 'bg-ivory' : 'text-success-700'
+                      selected ? 'bg-accent-100' : 'bg-accent-500'
                     )}
                   />
                 )}
-                {summary?.upcoming > 0 && (
+                {overdue > 0 && (
                   <span
-                    title={`${summary.upcoming} upcoming`}
-                    className="h-2 w-2 rounded-full bg-accent-500"
-                  />
-                )}
-                {summary?.overdue > 0 && (
-                  <span
-                    title={`${summary.overdue} overdue`}
-                    className="h-2 w-2 rounded-full bg-danger"
+                    className={cn(
+                      'h-2 w-2 rounded-full',
+                      selected ? 'bg-danger-100' : 'bg-danger'
+                    )}
                   />
                 )}
               </div>
@@ -154,7 +180,9 @@ const CareCalendar = ({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-700/10 pt-3 text-[11px] font-bold text-ink-700">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-success-700" />
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-success-700 text-white">
+              <Check className="h-2.5 w-2.5 stroke-[3.5]" />
+            </span>
             Done
           </span>
           <span className="inline-flex items-center gap-1.5">

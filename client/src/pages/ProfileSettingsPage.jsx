@@ -16,9 +16,9 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import PageTransition from '../components/common/PageTransition';
-import SafeImage from '../components/common/SafeImage';
 import PasswordStrengthMeter from '../components/auth/PasswordStrengthMeter';
 import {
+  Avatar,
   Badge,
   Button,
   Card,
@@ -28,25 +28,33 @@ import {
   Input,
   Textarea,
 } from '../components/ui';
-import { IMAGES } from '../constants/images';
 import { ROLE_LABELS } from '../constants/theme';
 import { useAuth } from '../hooks/useAuth';
 import { resolveMediaUrl } from '../utils/media';
 import {
   applyServerErrors,
+  firstFormError,
   getFriendlyErrorMessage,
   passwordPolicySchema,
+  personNameField,
+  phoneField,
 } from '../utils/validators';
 
-const profileSchema = z.object({
-  name: z
+const placeField = (label, max) =>
+  z
     .string()
     .trim()
-    .min(2, 'Name must be at least 2 characters')
-    .max(80, 'Name cannot exceed 80 characters'),
-  phone: z.string().trim().max(25, 'Phone cannot exceed 25 characters'),
-  city: z.string().trim().max(60, 'City cannot exceed 60 characters'),
-  area: z.string().trim().max(80, 'Area cannot exceed 80 characters'),
+    .max(max, `${label} cannot exceed ${max} characters`)
+    .refine(
+      (v) => !v || /^[\p{L}\p{N}][\p{L}\p{N}\s.,/#'()-]*$/u.test(v),
+      `${label} contains characters that are not allowed`
+    );
+
+const profileSchema = z.object({
+  name: personNameField('Full name'),
+  phone: phoneField(),
+  city: placeField('City', 60),
+  area: placeField('Area', 80),
   bio: z.string().trim().max(500, 'Bio cannot exceed 500 characters'),
 });
 
@@ -59,6 +67,10 @@ const passwordSchema = z
   .refine((data) => data.newPassword === data.confirmPassword, {
     path: ['confirmPassword'],
     message: 'New passwords do not match',
+  })
+  .refine((data) => !data.currentPassword || data.newPassword !== data.currentPassword, {
+    path: ['newPassword'],
+    message: 'New password must be different from your current password',
   });
 
 const NOTIFICATION_TOGGLES = [
@@ -87,6 +99,8 @@ const NOTIFICATION_TOGGLES = [
 const ProfileSettingsPage = () => {
   const { user, updateProfile, changePassword } = useAuth();
   const [avatarFile, setAvatarFile] = useState(null);
+  // true after "Remove" is pressed on the saved profile picture
+  const [avatarRemoved, setAvatarRemoved] = useState(false);
   const [notifications, setNotifications] = useState({
     emailAlerts: true,
     careReminders: true,
@@ -152,7 +166,18 @@ const ProfileSettingsPage = () => {
 
   const bioValue = watchProfile('bio');
   const newPasswordValue = watchPass('newPassword');
-  const currentAvatarUrl = resolveMediaUrl(user?.avatar) || IMAGES.PLACEHOLDER;
+  const savedAvatarUrl = resolveMediaUrl(user?.avatar) || null;
+  const previewAvatarUrl = avatarRemoved ? null : savedAvatarUrl;
+
+  const handleAvatarChange = (file) => {
+    if (file instanceof File) {
+      setAvatarFile(file);
+      setAvatarRemoved(false);
+      return;
+    }
+    setAvatarFile(null);
+    setAvatarRemoved(Boolean(savedAvatarUrl));
+  };
 
   const onSaveProfile = async (values) => {
     try {
@@ -165,11 +190,20 @@ const ProfileSettingsPage = () => {
       formData.append('notifications', JSON.stringify(notifications));
       if (avatarFile instanceof File) {
         formData.append('avatar', avatarFile);
+      } else if (avatarRemoved) {
+        formData.append('removeAvatar', 'true');
       }
 
       await updateProfile(formData);
+      const message =
+        avatarFile instanceof File
+          ? 'Profile and picture updated!'
+          : avatarRemoved
+          ? 'Profile updated and picture removed.'
+          : 'Profile updated successfully!';
       setAvatarFile(null);
-      toast.success('Profile updated successfully!');
+      setAvatarRemoved(false);
+      toast.success(message);
     } catch (error) {
       applyServerErrors(error, setProfileError);
       toast.error(getFriendlyErrorMessage(error));
@@ -188,6 +222,10 @@ const ProfileSettingsPage = () => {
       applyServerErrors(error, setPassError);
       toast.error(getFriendlyErrorMessage(error));
     }
+  };
+
+  const onInvalid = (formErrors) => {
+    toast.error(firstFormError(formErrors) || 'Please fix the highlighted fields.');
   };
 
   const toggleNotification = (key) => {
@@ -214,11 +252,11 @@ const ProfileSettingsPage = () => {
         <Card className="lg:col-span-7">
           <CardHeader>
             <div className="flex items-center gap-3">
-              <SafeImage
-                src={currentAvatarUrl}
-                alt={user?.name || 'Profile avatar'}
-                wrapperClassName="h-14 w-14 rounded-2xl border-2 border-surface-2 shadow-soft-sm"
-                className="h-full w-full object-cover"
+              <Avatar
+                key={previewAvatarUrl || 'initials'}
+                src={previewAvatarUrl || undefined}
+                name={user?.name}
+                size="lg"
               />
               <div>
                 <h2 className="font-display text-xl font-bold text-ink-900">
@@ -241,16 +279,26 @@ const ProfileSettingsPage = () => {
 
           <CardBody>
             <form
-              onSubmit={handleProfileSubmit(onSaveProfile)}
+              onSubmit={handleProfileSubmit(onSaveProfile, onInvalid)}
               className="space-y-4"
               noValidate
             >
               <FileUpload
                 label="Profile Photo"
                 helperText="Upload a new photo (PNG, JPG, WEBP up to 5MB)"
-                value={avatarFile || currentAvatarUrl}
-                onChange={setAvatarFile}
+                value={avatarFile || previewAvatarUrl}
+                onChange={handleAvatarChange}
+                changeLabel="Change Picture"
+                removeLabel="Remove Picture"
+                cropAspect={1}
               />
+              {avatarRemoved && !avatarFile && (
+                <p className="rounded-xl bg-accent-50 px-3 py-2 text-xs font-semibold text-ink-900">
+                  Your profile picture will be removed when you press{' '}
+                  <strong>Save Profile Changes</strong>. Your initials will be
+                  shown instead.
+                </p>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
@@ -262,6 +310,8 @@ const ProfileSettingsPage = () => {
                 />
                 <Input
                   label="Phone Number"
+                  type="tel"
+                  inputMode="tel"
                   placeholder="+92 300 1234567"
                   leftIcon={<Phone className="h-4 w-4" />}
                   error={profileErrors.phone?.message}
@@ -355,7 +405,7 @@ const ProfileSettingsPage = () => {
 
             <CardBody>
               <form
-                onSubmit={handlePassSubmit(onChangePassword)}
+                onSubmit={handlePassSubmit(onChangePassword, onInvalid)}
                 className="space-y-4"
                 noValidate
               >

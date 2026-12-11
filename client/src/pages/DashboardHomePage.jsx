@@ -4,20 +4,16 @@ import toast from 'react-hot-toast';
 import {
   ArrowRight,
   Award,
-  CalendarHeart,
   Check,
   CheckCircle2,
   Clock,
   Heart,
-  HeartHandshake,
   MapPin,
   Plus,
   Settings,
   Siren,
-  Sparkles,
   Stethoscope,
   Syringe,
-  Users,
   X,
 } from 'lucide-react';
 import api from '../api/axios';
@@ -46,7 +42,10 @@ import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../hooks/useAuth';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
-import { getFriendlyErrorMessage } from '../utils/validators';
+import {
+  formatTime12h,
+  getFriendlyErrorMessage,
+} from '../utils/validators';
 import AdminDashboardPage from './AdminDashboardPage';
 
 const getTimeGreeting = () => {
@@ -468,15 +467,27 @@ const DashboardHomePage = () => {
     }
 
     if (!isOwner || !ownerStats) return view.stats;
+    // Overdue = late care tasks + vaccines whose next due date has passed.
+    const lateTasks = ownerStats.overdue || 0;
+    const lateVaccines = upcomingVaccinations.filter((v) => v.isOverdue).length;
+    const overdueTotal = lateTasks + lateVaccines;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     return [
       { ...view.stats[0], value: ownerPets.length, note: 'Active pet profiles' },
       { ...view.stats[1], value: ownerStats.upcoming || 0, note: `${ownerStats.pending || 0} pending` },
       { ...view.stats[2], value: `${ownerStats.completionPercent || 0}%`, note: `${ownerStats.completed || 0} done` },
-      { ...view.stats[3], value: ownerStats.overdue || 0, note: ownerStats.overdue > 0 ? 'Needs prompt action' : 'All caught up!' },
+      {
+        ...view.stats[3],
+        value: overdueTotal,
+        note:
+          overdueTotal > 0
+            ? `${plural(lateTasks, 'task')} · ${plural(lateVaccines, 'vaccine')}`
+            : 'All caught up!',
+      },
     ];
   }, [
     isOwner, isRescuer, isAdopter, isShelter, isDonor, isVolunteer, isVet,
-    ownerStats, ownerPets.length, allRescues, myAssignedRescues.length, rescuerLoading,
+    ownerStats, ownerPets.length, upcomingVaccinations, allRescues, myAssignedRescues.length, rescuerLoading,
     recommendedPets, myRequests.length, adopterLoading,
     shelterPets, receivedRequests, shelterCampaigns, shelterLoading,
     vetClinics, vetAppointments, vetLoading,
@@ -497,7 +508,7 @@ const DashboardHomePage = () => {
     <PageTransition className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/* Greeting & Quick Actions Header */}
       <PageHeader
-        image={IMAGES.PACK_BANNER}
+        image={IMAGES.HERO_DOG_WALK}
         imagePos="50% 50%"
         banner
         badge={view.badge}
@@ -551,9 +562,9 @@ const DashboardHomePage = () => {
           <ErrorState message={ownerError} onRetry={fetchOwnerDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left Bento Span 7: Today's Tasks & Pet Profiles */}
-            <div className="min-w-0 space-y-6 lg:col-span-7">
-              <Card>
+            {/* Left: care checklist (stretches to the same height as the right side) */}
+            <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
+              <Card className="flex flex-1 flex-col">
                 <CardHeader>
                   <div>
                     <h2 className="font-display text-xl font-bold text-ink-900">
@@ -564,7 +575,7 @@ const DashboardHomePage = () => {
                     </p>
                   </div>
                   <Link to="/care-planner">
-                    <Button size="xs" variant="outline">Open Planner</Button>
+                    <Button size="xs" variant="outline" className="whitespace-nowrap">Open Planner</Button>
                   </Link>
                 </CardHeader>
                 <CardBody className="space-y-2.5">
@@ -598,7 +609,7 @@ const DashboardHomePage = () => {
                                 {task.title}
                               </p>
                               <p className="truncate text-xs text-ink-500">
-                                {task.pet?.name || 'Pet'} · {formatDate(task.dueDate)} · {task.time || '09:00'}
+                                {task.pet?.name || 'Pet'} · {formatDate(task.dueDate)} · {formatTime12h(task.time || '09:00')}
                               </p>
                             </div>
                           </div>
@@ -612,61 +623,10 @@ const DashboardHomePage = () => {
                 </CardBody>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <h2 className="font-display text-xl font-bold text-ink-900">
-                    Pet Wellness Overview
-                  </h2>
-                  <Link to="/pets">
-                    <Button size="xs" leftIcon={<Plus className="h-3.5 w-3.5" />}>
-                      Manage Pets
-                    </Button>
-                  </Link>
-                </CardHeader>
-                <CardBody>
-                  {ownerPets.length === 0 ? (
-                    <EmptyState
-                      illustration="pets"
-                      title="Add your first companion"
-                      description="Track vaccines, weight, allergies, and print a Digital Pet ID card."
-                      actionLabel="Create Pet Profile"
-                      onAction={() => navigate('/pets')}
-                    />
-                  ) : (
-                    <div className="grid gap-3.5 sm:grid-cols-2">
-                      {ownerPets.map((pet) => (
-                        <Link
-                          key={pet._id}
-                          to={`/pets/${pet._id}`}
-                          className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <SafeImage
-                              src={resolveMediaUrl(pet.photo) || IMAGES.PLACEHOLDER}
-                              alt={pet.name}
-                              wrapperClassName="h-12 w-12 shrink-0 rounded-xl border border-line"
-                              className="h-full w-full object-cover"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate font-display text-base font-bold text-ink-900">
-                                {pet.name}
-                              </p>
-                              <p className="truncate text-xs capitalize text-ink-500">
-                                {pet.species} · {pet.breed || 'Companion'}
-                              </p>
-                            </div>
-                          </div>
-                          <WellnessRing score={pet.wellnessScore || 75} size={56} strokeWidth={5} showLabel={false} />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
             </div>
 
             {/* Right Bento Span 5: Vaccines & Vet Appointments */}
-            <div className="min-w-0 space-y-6 lg:col-span-5">
+            <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
               <Card>
                 <CardHeader>
                   <h2 className="font-display text-lg font-bold text-ink-900">
@@ -703,7 +663,7 @@ const DashboardHomePage = () => {
                 </CardBody>
               </Card>
 
-              <Card>
+              <Card className="flex-1">
                 <CardHeader>
                   <h2 className="font-display text-lg font-bold text-ink-900">
                     Vet Appointments
@@ -731,7 +691,7 @@ const DashboardHomePage = () => {
                             {appt.clinic?.name || 'Veterinary Clinic'}
                           </p>
                           <p className="text-[11px] text-ink-500">
-                            {formatDate(appt.date)} at {appt.time}
+                            {formatDate(appt.date)} at {formatTime12h(appt.time)}
                           </p>
                         </div>
                         <Badge
@@ -748,6 +708,61 @@ const DashboardHomePage = () => {
                         </Badge>
                       </div>
                     ))
+                  )}
+                </CardBody>
+              </Card>
+            </div>
+
+            {/* Full-width row: every pet with its wellness score */}
+            <div className="min-w-0 lg:col-span-12">
+              <Card>
+                <CardHeader>
+                  <h2 className="font-display text-xl font-bold text-ink-900">
+                    Pet Wellness Overview
+                  </h2>
+                  <Link to="/pets">
+                    <Button size="xs" leftIcon={<Plus className="h-3.5 w-3.5" />}>
+                      Manage Pets
+                    </Button>
+                  </Link>
+                </CardHeader>
+                <CardBody>
+                  {ownerPets.length === 0 ? (
+                    <EmptyState
+                      illustration="pets"
+                      title="Add your first companion"
+                      description="Track vaccines, weight, allergies, and print a Digital Pet ID card."
+                      actionLabel="Create Pet Profile"
+                      onAction={() => navigate('/pets')}
+                    />
+                  ) : (
+                    <div className="flex flex-wrap gap-3.5">
+                      {ownerPets.map((pet) => (
+                        <Link
+                          key={pet._id}
+                          to={`/pets/${pet._id}`}
+                          className="flex min-w-[15rem] flex-1 basis-[15rem] items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <SafeImage
+                              src={resolveMediaUrl(pet.photo) || IMAGES.PLACEHOLDER}
+                              alt={pet.name}
+                              wrapperClassName="h-12 w-12 shrink-0 rounded-xl border border-line"
+                              className="h-full w-full object-cover"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate font-display text-base font-bold text-ink-900">
+                                {pet.name}
+                              </p>
+                              <p className="truncate text-xs capitalize text-ink-500">
+                                {pet.species} · {pet.breed || 'Companion'}
+                              </p>
+                            </div>
+                          </div>
+                          <WellnessRing score={pet.wellnessScore || 75} size={56} strokeWidth={5} showLabel={false} />
+                        </Link>
+                      ))}
+                    </div>
                   )}
                 </CardBody>
               </Card>
@@ -878,7 +893,7 @@ const DashboardHomePage = () => {
                     className="overflow-hidden rounded-2xl border border-line bg-surface-2/40 transition hover:border-brand-300"
                   >
                     <SafeImage
-                      src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION}
+                      src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER}
                       alt={pet.name}
                       wrapperClassName="aspect-[16/10] w-full"
                       className="h-full w-full object-cover"
@@ -1077,7 +1092,7 @@ const DashboardHomePage = () => {
                           </p>
                           <p className="text-xs text-ink-500">
                             <Clock className="mr-1 inline h-3 w-3" />
-                            {formatDate(appt.date)} at {appt.time} · {appt.doctor}
+                            {formatDate(appt.date)} at {formatTime12h(appt.time)} · {appt.doctor}
                           </p>
                           <p className="mt-1 text-xs text-ink-700">{appt.reason}</p>
                         </div>
@@ -1265,28 +1280,6 @@ const DashboardHomePage = () => {
         )
       )}
 
-      {/* Universal Bento Footer Quick Bar */}
-      <Card variant="subtle" padding="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/60 dark:text-brand-200">
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-ink-900">Need quick navigation?</p>
-              <p className="text-xs text-ink-500">
-                Press <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-bold">Ctrl</kbd> + <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-bold">K</kbd> anytime to jump to any page or toggle dark mode.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/lost-found"><Button size="xs" variant="outline">Lost &amp; Found</Button></Link>
-            <Link to="/donate"><Button size="xs" variant="outline" leftIcon={<HeartHandshake className="h-3.5 w-3.5" />}>Donate</Button></Link>
-            <Link to="/volunteer"><Button size="xs" variant="outline" leftIcon={<Users className="h-3.5 w-3.5" />}>Volunteer</Button></Link>
-            <Link to="/care-planner"><Button size="xs" variant="outline" leftIcon={<CalendarHeart className="h-3.5 w-3.5" />}>Planner</Button></Link>
-          </div>
-        </div>
-      </Card>
     </PageTransition>
   );
 };

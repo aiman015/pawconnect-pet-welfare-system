@@ -10,6 +10,8 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@googlemaps/markerclusterer": "^2.6.2",
+    "@vis.gl/react-google-maps": "^1.10.2",
     "axios": "^1.7.9",
     "canvas-confetti": "^1.9.3",
     "date-fns": "^4.4.0",

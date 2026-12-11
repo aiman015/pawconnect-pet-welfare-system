@@ -7,6 +7,7 @@ import { apiSuccess } from '../utils/apiResponse.js';
 import {
   combineDueDateTime,
   syncOverdueTasksForOwner,
+  formatTime12h,
 } from '../utils/careTaskHelpers.js';
 
 /**
@@ -42,7 +43,7 @@ const syncCareNotificationsForUser = async (userId) => {
           type: 'care_overdue',
           severity: 'overdue',
           title: `Overdue Care Task: ${petName}`,
-          message: `"${task.title}" was due at ${task.time || '09:00'}.`,
+          message: `"${task.title}" was due at ${formatTime12h(task.time || '09:00')}.`,
           link: '/care-planner',
           relatedId: task._id,
         });
@@ -59,7 +60,7 @@ const syncCareNotificationsForUser = async (userId) => {
           type: 'care_upcoming',
           severity: 'upcoming',
           title: `Upcoming Reminder: ${petName}`,
-          message: `"${task.title}" is scheduled for ${task.time || '09:00'}.`,
+          message: `"${task.title}" is scheduled for ${formatTime12h(task.time || '09:00')}.`,
           link: '/care-planner',
           relatedId: task._id,
         });

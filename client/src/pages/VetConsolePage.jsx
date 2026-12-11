@@ -26,7 +26,60 @@ import {
   Tabs,
 } from '../components/ui';
 import { formatDate } from '../utils/formatters';
-import { getFriendlyErrorMessage } from '../utils/validators';
+import {
+  getFriendlyErrorMessage,
+  isValidEmail,
+  isValidPhone,
+  PHONE_ERROR,
+  EMAIL_ERROR,
+} from '../utils/validators';
+
+// Pakistan's rough bounding box, so a clinic pin cannot land in the sea or abroad.
+const PK_BOUNDS = { minLat: 23.5, maxLat: 37.2, minLng: 60.8, maxLng: 77.9 };
+
+const validateClinicForm = (form) => {
+  const errors = {};
+  const name = form.name.trim();
+  if (!name) errors.name = 'Clinic name is required.';
+  else if (name.length < 3) errors.name = 'Clinic name must be at least 3 characters.';
+  else if (name.length > 120) errors.name = 'Clinic name cannot exceed 120 characters.';
+
+  if (!form.phone.trim()) errors.phone = 'Phone number is required.';
+  else if (!isValidPhone(form.phone)) errors.phone = PHONE_ERROR;
+
+  if (form.email.trim() && !isValidEmail(form.email)) errors.email = EMAIL_ERROR;
+
+  if (form.website.trim()) {
+    try {
+      const url = new URL(form.website.trim());
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('bad');
+    } catch {
+      errors.website = 'Website must be a full link starting with https://';
+    }
+  }
+
+  const city = form.city.trim();
+  if (!city) errors.city = 'City is required.';
+  else if (!/^[\p{L}][\p{L}\s.'-]*$/u.test(city)) errors.city = 'City can only contain letters and spaces.';
+
+  if (form.address.trim().length < 5) errors.address = 'Enter the full clinic address (at least 5 characters).';
+
+  const lat = Number(form.lat);
+  const lng = Number(form.lng);
+  if (form.lat === '' || !Number.isFinite(lat)) errors.lat = 'Latitude must be a number.';
+  else if (lat < PK_BOUNDS.minLat || lat > PK_BOUNDS.maxLat) errors.lat = 'Latitude must be inside Pakistan (23.5 to 37.2).';
+  if (form.lng === '' || !Number.isFinite(lng)) errors.lng = 'Longitude must be a number.';
+  else if (lng < PK_BOUNDS.minLng || lng > PK_BOUNDS.maxLng) errors.lng = 'Longitude must be inside Pakistan (60.8 to 77.9).';
+
+  if (!form.petTypesTreated.length) errors.petTypesTreated = 'Choose at least one pet type.';
+
+  form.doctors.forEach((doc, idx) => {
+    if (doc.name.trim() && !doc.specialization?.trim()) {
+      errors[`doctor-${idx}`] = 'Add a specialization for this doctor.';
+    }
+  });
+  return errors;
+};
 
 const SERVICE_OPTIONS = [
   'emergency',
@@ -75,6 +128,7 @@ const VetConsolePage = () => {
     area: '',
     phone: '',
     email: '',
+    website: '',
     lat: '33.7215',
     lng: '73.0551',
     isEmergency: false,
@@ -84,6 +138,13 @@ const VetConsolePage = () => {
     doctors: [],
   });
   const [savingClinic, setSavingClinic] = useState(false);
+  const [clinicErrors, setClinicErrors] = useState({});
+
+  const updateClinicField = (key) => (e) => {
+    const value = e.target.value;
+    setClinicForm((p) => ({ ...p, [key]: value }));
+    if (clinicErrors[key]) setClinicErrors((prev) => ({ ...prev, [key]: '' }));
+  };
 
   const loadConsole = useCallback(async () => {
     setLoading(true);
@@ -107,6 +168,7 @@ const VetConsolePage = () => {
           area: first.area || '',
           phone: first.phone || '',
           email: first.email || '',
+          website: first.website || '',
           lat: String(first.location?.coordinates?.[1] ?? '33.7215'),
           lng: String(first.location?.coordinates?.[0] ?? '73.0551'),
           isEmergency: Boolean(first.isEmergency),
@@ -138,6 +200,7 @@ const VetConsolePage = () => {
       area: found.area || '',
       phone: found.phone || '',
       email: found.email || '',
+      website: found.website || '',
       lat: String(found.location?.coordinates?.[1] ?? '33.7215'),
       lng: String(found.location?.coordinates?.[0] ?? '73.0551'),
       isEmergency: Boolean(found.isEmergency),
@@ -213,6 +276,13 @@ const VetConsolePage = () => {
 
   const handleSaveClinic = async (e) => {
     e.preventDefault();
+    const errors = validateClinicForm(clinicForm);
+    setClinicErrors(errors);
+    const firstError = Object.values(errors).find(Boolean);
+    if (firstError) {
+      toast.error(firstError);
+      return;
+    }
     setSavingClinic(true);
     try {
       const payload = {
@@ -220,8 +290,9 @@ const VetConsolePage = () => {
         address: clinicForm.address,
         city: clinicForm.city,
         area: clinicForm.area,
-        phone: clinicForm.phone,
-        email: clinicForm.email,
+        phone: clinicForm.phone.trim(),
+        email: clinicForm.email.trim(),
+        website: clinicForm.website.trim(),
         isEmergency: clinicForm.isEmergency,
         homeVisit: clinicForm.homeVisit,
         services: clinicForm.services,
@@ -229,10 +300,7 @@ const VetConsolePage = () => {
         doctors: clinicForm.doctors.filter((d) => d.name.trim()),
         location: {
           type: 'Point',
-          coordinates: [
-            Number(clinicForm.lng) || 73.0551,
-            Number(clinicForm.lat) || 33.7215,
-          ],
+          coordinates: [Number(clinicForm.lng), Number(clinicForm.lat)],
         },
       };
 
@@ -245,6 +313,13 @@ const VetConsolePage = () => {
       }
       await loadConsole();
     } catch (error) {
+      if (Array.isArray(error?.errors)) {
+        const mapped = {};
+        error.errors.forEach((item) => {
+          if (item?.field) mapped[item.field.replace('location.coordinates', 'lat')] = item.message;
+        });
+        setClinicErrors((prev) => ({ ...prev, ...mapped }));
+      }
       toast.error(getFriendlyErrorMessage(error));
     } finally {
       setSavingClinic(false);
@@ -413,23 +488,24 @@ const VetConsolePage = () => {
           </CardHeader>
 
           <CardBody>
-            <form onSubmit={handleSaveClinic} className="space-y-5">
+            <form onSubmit={handleSaveClinic} className="space-y-5" noValidate>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   label="Clinic Name"
                   required
                   value={clinicForm.name}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, name: e.target.value }))
-                  }
+                  error={clinicErrors.name}
+                  onChange={updateClinicField('name')}
                 />
                 <Input
                   label="Phone"
                   required
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="051 1234567 or 0300 1234567"
                   value={clinicForm.phone}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, phone: e.target.value }))
-                  }
+                  error={clinicErrors.phone}
+                  onChange={updateClinicField('phone')}
                 />
               </div>
 
@@ -438,50 +514,58 @@ const VetConsolePage = () => {
                   label="City"
                   required
                   value={clinicForm.city}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, city: e.target.value }))
-                  }
+                  error={clinicErrors.city}
+                  onChange={updateClinicField('city')}
                 />
                 <Input
                   label="Area / Sector"
                   value={clinicForm.area}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, area: e.target.value }))
-                  }
+                  error={clinicErrors.area}
+                  onChange={updateClinicField('area')}
                 />
                 <Input
                   label="Email"
                   type="email"
+                  placeholder="clinic@example.com"
                   value={clinicForm.email}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, email: e.target.value }))
-                  }
+                  error={clinicErrors.email}
+                  onChange={updateClinicField('email')}
                 />
               </div>
 
-              <Input
-                label="Full Address"
-                required
-                value={clinicForm.address}
-                onChange={(e) =>
-                  setClinicForm((p) => ({ ...p, address: e.target.value }))
-                }
-              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="Full Address"
+                  required
+                  value={clinicForm.address}
+                  error={clinicErrors.address}
+                  onChange={updateClinicField('address')}
+                />
+                <Input
+                  label="Official Website (optional)"
+                  type="url"
+                  placeholder="https://yourclinic.pk"
+                  helperText="The Contact button on your clinic card opens this link."
+                  value={clinicForm.website}
+                  error={clinicErrors.website}
+                  onChange={updateClinicField('website')}
+                />
+              </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   label="Latitude"
+                  inputMode="decimal"
                   value={clinicForm.lat}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, lat: e.target.value }))
-                  }
+                  error={clinicErrors.lat}
+                  onChange={updateClinicField('lat')}
                 />
                 <Input
                   label="Longitude"
+                  inputMode="decimal"
                   value={clinicForm.lng}
-                  onChange={(e) =>
-                    setClinicForm((p) => ({ ...p, lng: e.target.value }))
-                  }
+                  error={clinicErrors.lng}
+                  onChange={updateClinicField('lng')}
                 />
               </div>
 
@@ -567,6 +651,11 @@ const VetConsolePage = () => {
                     );
                   })}
                 </div>
+                {clinicErrors.petTypesTreated && (
+                  <p className="mt-1.5 text-xs font-semibold text-danger">
+                    {clinicErrors.petTypesTreated}
+                  </p>
+                )}
               </div>
 
               {/* Doctors List */}
@@ -603,6 +692,7 @@ const VetConsolePage = () => {
                     <div className="sm:col-span-3">
                       <Input
                         placeholder="Specialization"
+                        error={clinicErrors[`doctor-${idx}`]}
                         value={doc.specialization}
                         onChange={(e) =>
                           handleDoctorChange(

@@ -242,3 +242,16 @@ export const uploadPetPhotoHandler = asyncHandler(async (req, res) => {
   );
 });
 
+
+// Removes the pet's current photo so the app falls back to the placeholder.
+export const removePetPhotoHandler = asyncHandler(async (req, res) => {
+  const pet = await ensurePetOwnership(req.params.id, req.user._id);
+  pet.photo = '';
+  await pet.save();
+
+  return apiSuccess(
+    res,
+    { pet: withBreakdown(pet), photo: '' },
+    'Pet photo removed successfully.'
+  );
+});

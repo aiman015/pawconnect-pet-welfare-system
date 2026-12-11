@@ -7,9 +7,7 @@ import {
   Calendar,
   Edit3,
   HeartPulse,
-  Mail,
   PawPrint,
-  Phone,
   ShieldAlert,
   Siren,
   Syringe,
@@ -19,6 +17,7 @@ import api from '../api/axios';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
 import PetFormModal from '../components/pets/PetFormModal';
+import ContactActions from '../components/common/ContactActions';
 import WellnessRing from '../components/pets/WellnessRing';
 import {
   Badge,
@@ -364,12 +363,12 @@ const PetDetailPage = () => {
                         </div>
                         <div className="mt-2 flex flex-wrap gap-4 text-xs font-bold text-ink-700">
                           <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-3.5 w-3.5 bg-brand-500" />
+                            <Calendar className="h-3.5 w-3.5 text-brand-500" />
                             Given: {formatDate(v.date)}
                           </span>
                           {v.nextDueDate && (
                             <span className="inline-flex items-center gap-1">
-                              <HeartPulse className="h-3.5 w-3.5 bg-accent-500" />
+                              <HeartPulse className="h-3.5 w-3.5 text-accent-500" />
                               Next Due: {formatDate(v.nextDueDate)}
                             </span>
                           )}
@@ -447,18 +446,12 @@ const PetDetailPage = () => {
               <p className="font-bold text-ink-900">
                 {pet.ownerContact?.name || 'Not specified'}
               </p>
-              {pet.ownerContact?.phone && (
-                <p className="flex items-center gap-2 text-ink-700">
-                  <Phone className="h-4 w-4 text-brand-500" />
-                  {pet.ownerContact.phone}
-                </p>
-              )}
-              {pet.ownerContact?.email && (
-                <p className="flex items-center gap-2 text-ink-700">
-                  <Mail className="h-4 w-4 text-brand-500" />
-                  {pet.ownerContact.email}
-                </p>
-              )}
+              <ContactActions
+                phone={pet.ownerContact?.phone}
+                email={pet.ownerContact?.email}
+                message={`Hi ${pet.ownerContact?.name || ''}, this is about ${pet.name} (PawConnect).`}
+                emailSubject={`About ${pet.name} – PawConnect`}
+              />
             </CardBody>
           </Card>
 
@@ -480,19 +473,11 @@ const PetDetailPage = () => {
                   {pet.emergencyContact.relation}
                 </Badge>
               )}
-              {pet.emergencyContact?.phone && (
-                <p className="flex items-center gap-2 font-bold text-danger">
-                  <Phone className="h-4 w-4" />
-                  {pet.emergencyContact.phone}
-                </p>
-              )}
-              <div className="pt-2">
-                <Link to="/emergency">
-                  <Button variant="danger" size="sm">
-                    Open Emergency Assistance
-                  </Button>
-                </Link>
-              </div>
+              <ContactActions
+                phone={pet.emergencyContact?.phone}
+                tone="danger"
+                message={`Urgent: this is about ${pet.name}. Please call me back as soon as you can. (PawConnect)`}
+              />
             </CardBody>
           </Card>
         </div>

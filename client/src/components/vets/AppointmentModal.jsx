@@ -11,6 +11,7 @@ import { Button, Input, Modal, Select, Textarea } from '../ui';
 import { useAuth } from '../../hooks/useAuth';
 import {
   applyServerErrors,
+  formatTime12h,
   getFriendlyErrorMessage,
 } from '../../utils/validators';
 
@@ -147,7 +148,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
   if (!isAuthenticated) {
     return (
       <Modal
-        image={IMAGES.HOSPITAL}
+        image={IMAGES.VET_CHECKUP}
         eyebrow="Veterinary visit"
         isOpen={isOpen}
         onClose={onClose}
@@ -183,7 +184,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
 
   return (
     <Modal
-      image={IMAGES.VET_PUPPY}
+      image={IMAGES.VET_CHECKUP}
       eyebrow="Veterinary visit"
       isOpen={isOpen}
       onClose={onClose}
@@ -206,6 +207,13 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {clinic && !clinic.isVerified && (
+          <p className="rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-2 text-xs font-semibold leading-relaxed text-[#5C4310] dark:bg-accent-500/15 dark:text-accent-500">
+            This clinic has not joined PawConnect yet, so your request is a
+            reminder in your account. Please also call or message the clinic to
+            confirm the visit.
+          </p>
+        )}
         {pets.length > 0 && (
           <Select
             label="Select Pet"
@@ -249,7 +257,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
             ) : slots.length === 0 ? (
               <p className="text-xs text-ink-700">No slots available for this date.</p>
             ) : (
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-3 gap-2 min-[420px]:grid-cols-4 sm:grid-cols-5">
                 {slots.map((slot) => {
                   const isSelected = selectedTime === slot.time;
                   const unavailable =
@@ -265,13 +273,13 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
                       }
                       className={`rounded-xl border px-2 py-2 text-xs font-extrabold transition ${
                         unavailable
-                                                    ? 'cursor-not-allowed border-ink-700/10 bg-surface-2/50 text-ink-700/45 line-through'
+                          ? 'cursor-not-allowed border-ink-700/10 bg-ink-700/5 text-ink-700/50 line-through'
                           : isSelected
                           ? 'border-brand-500 bg-brand-500 text-white shadow-xs'
-                          : 'border-ink-700/15 bg-white text-ink-900 hover:border-brand-500 hover:bg-brand-50'
+                          : 'border-ink-700/20 bg-white text-[#15221B] hover:border-brand-500 hover:bg-brand-50 dark:bg-white/10 dark:text-white dark:hover:bg-brand-500/25'
                       }`}
                     >
-                      {slot.time}
+                      {formatTime12h(slot.time)}
                     </button>
                   );
                 })}

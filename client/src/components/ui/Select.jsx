@@ -50,7 +50,7 @@ const Select = forwardRef(
             {placeholder && <option value="">{placeholder}</option>}
             {options.length > 0
               ? options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
+                  <option key={opt.value} value={opt.value} disabled={Boolean(opt.disabled)}>
                     {opt.label}
                   </option>
                 ))
