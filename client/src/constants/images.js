@@ -32,6 +32,21 @@ export const IMAGES = {
   RABBIT_WHITE: L('rabbit-white.jpg'),
   PARROT: L('parrot-macaw.jpg'),
 
+  // ---- One photo per page banner / popup, so screens do not repeat ----
+  PETS_AT_HOME: L('pets-at-home.jpg'),
+  KITTENS_MAMA: L('kittens-mama.jpg'),
+  DOG_CAT_FRIENDS: L('dog-cat-friends.jpg'),
+  HERO_DOG_WALK: L('hero-dog-walk.jpg'),
+  VET_HOSPITAL_ALT: L('vet-hospital.jpg'),
+  VET_CHECKUP: L('vet-checkup.jpg'),
+  FAMILY_PARK: L('family-park.jpg'),
+  DOG_RECOVERING: L('dog-recovering.jpg'),
+  DOG_TRAINING: L('dog-training.jpg'),
+  VOLUNTEER_GROUP: L('volunteer.jpg'),
+  LOST_POSTER_ALT: L('lost-dog-poster.jpg'),
+  STRAY_CAT: L('stray-cat-drain.jpg'),
+  PET_SUPPLIES: L('pet-supplies.jpg'),
+
   // ---- Semantic names used across the app ----
   HERO_DOG: L('beagle.jpg'),
   HERO_CAT: L('cat-white.jpg'),
@@ -56,7 +71,7 @@ export const IMAGES = {
   LOST_POSTER: L('lost-dog-poster-2.jpg'),
   TRAINING: L('run-with-dog.jpg'),
   CARE_COLLAGE: L('care-collage.jpg'),
-  CARE_GUIDE: L('run-with-dog.jpg'),
+  CARE_GUIDE: L('dog-training.jpg'),
 
   PORTRAIT_DOG_GOLDEN: L('dog-cat-play.jpg'),
   PORTRAIT_DOG_BEAGLE: L('beagle.jpg'),

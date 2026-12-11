@@ -20,6 +20,7 @@ const AuthLayout = ({
   children,
   tagline = 'Every pet deserves a safe home and caring hands.',
   maxWidthClass = 'max-w-[460px]',
+  compact = false,
 }) => {
   const [feature, setFeature] = useState(0);
   const onMove = useSpotlight();
@@ -30,32 +31,32 @@ const AuthLayout = ({
   }, []);
 
   return (
-    <div className="bg-paw-pattern min-h-screen lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <div className="bg-paw-pattern min-h-screen lg:grid lg:h-screen lg:min-h-0 lg:grid-cols-[1.05fr_1fr] lg:overflow-hidden">
       {/* Left: deep pine panel, interactive */}
       <aside
         onMouseMove={onMove}
-        className="theme-pine hero-pine spotlight relative hidden overflow-hidden text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-between lg:px-14 lg:py-12"
+        className="theme-pine hero-pine spotlight relative hidden overflow-hidden text-white lg:flex lg:h-screen lg:min-h-0 lg:flex-col lg:justify-between lg:px-10 lg:py-7 xl:px-12"
       >
         <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden="true" />
 
-        <div className="relative space-y-6">
+        <div className="relative space-y-4">
           <Link to="/" className="inline-flex items-center gap-3 font-display text-3xl font-semibold text-white">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm">
               <PawPrint className="h-6 w-6 text-white" />
             </span>
             <span>PawConnect</span>
           </Link>
-          <h2 className="max-w-[18ch] font-display text-4xl font-semibold leading-[1.1] text-white text-balance">
+          <h2 className="max-w-[20ch] font-display text-3xl font-semibold leading-[1.1] text-white text-balance xl:text-4xl">
             {tagline}
           </h2>
         </div>
 
-        <div className="relative mx-auto my-4 w-full max-w-[400px]">
-          <PetOrbit showCaption={false} showChips={false} />
+        <div className="relative mx-auto flex min-h-0 w-full flex-1 items-center justify-center py-2">
+          <PetOrbit showCaption={false} showChips={false} className="!mx-auto !w-full !max-w-[min(540px,56vh)]" />
         </div>
 
-        <div className="relative space-y-5">
-          <div className="glass-dark rounded-2xl p-5">
+        <div className="relative space-y-3">
+          <div className="glass-dark rounded-2xl p-4">
             {FEATURES.map((f, i) => {
               if (i !== feature) return null;
               const Icon = f.icon;
@@ -92,9 +93,9 @@ const AuthLayout = ({
       </aside>
 
       {/* Right: form */}
-      <main className="flex min-h-screen flex-col items-center justify-center px-5 py-10 sm:px-10">
+      <main className="flex min-h-screen flex-col items-center justify-center px-4 py-5 sm:px-6 lg:h-screen lg:min-h-0 lg:overflow-y-auto lg:px-8 lg:py-2">
         <div className={`w-full ${maxWidthClass}`}>
-          <div className="mb-5 flex items-center justify-between">
+          <div className={`flex items-center justify-between ${compact ? "mb-2" : "mb-4"}`}>
             <div className="lg:hidden">
               <BrandLogo showTagline />
             </div>
@@ -111,10 +112,10 @@ const AuthLayout = ({
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="rounded-3xl border border-line bg-surface p-7 shadow-soft-lg sm:p-10"
+            className={`rounded-3xl border border-line bg-surface shadow-soft-lg ${compact ? "p-4 sm:p-6 lg:p-5" : "p-6 sm:p-8"}`}
           >
-            <div className="mb-6">
-              <h1 className="font-display text-[30px] font-semibold leading-tight text-brand-700 dark:text-brand-200">
+            <div className={`${compact ? "mb-3" : "mb-5"}`}>
+              <h1 className={`font-display font-semibold leading-tight text-brand-700 dark:text-brand-200 ${compact ? "text-2xl" : "text-[30px]"}`}>
                 {title}
               </h1>
               {subtitle && <p className="mt-1.5 text-sm text-ink-500">{subtitle}</p>}

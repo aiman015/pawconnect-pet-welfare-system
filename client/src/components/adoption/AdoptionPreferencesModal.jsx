@@ -15,6 +15,31 @@ const STEPS = [
   { id: 2, label: 'Time & Budget', icon: Wallet },
 ];
 
+// Each number field: label, allowed range, whether decimals are allowed, and its step.
+const NUMBER_RULES = {
+  familyMembers: { label: 'Family members', min: 1, max: 30, integer: true, step: 1 },
+  hoursAvailablePerDay: { label: 'Available time per day', min: 0.5, max: 24, integer: false, step: 2 },
+  monthlyBudget: { label: 'Monthly budget', min: 0, max: 1000000, integer: true, step: 2 },
+};
+
+const validateNumber = (key, raw) => {
+  const rule = NUMBER_RULES[key];
+  const text = String(raw ?? '').trim();
+  if (text === '') return `${rule.label} is required.`;
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return `${rule.label} must be a number.`;
+  const value = Number(text);
+  if (value < 0) return `${rule.label} cannot be negative.`;
+  if (rule.integer && !Number.isInteger(value)) return `${rule.label} must be a whole number.`;
+  if (value < rule.min) return `${rule.label} must be at least ${rule.min}.`;
+  if (value > rule.max) return `${rule.label} cannot be more than ${rule.max.toLocaleString()}.`;
+  return '';
+};
+
+const blockNegativeKeys = (allowDecimal) => (e) => {
+  const blocked = allowDecimal ? ['-', '+', 'e', 'E'] : ['-', '+', 'e', 'E', '.'];
+  if (blocked.includes(e.key)) e.preventDefault();
+};
+
 const AdoptionPreferencesModal = ({ isOpen, onClose, onSaved }) => {
   const { user, refreshUser } = useAuth();
   const [step, setStep] = useState(0);
@@ -33,18 +58,60 @@ const AdoptionPreferencesModal = ({ isOpen, onClose, onSaved }) => {
     monthlyBudget: 8000,
   });
 
+  const [numberErrors, setNumberErrors] = useState({});
+
+  const setNumber = (key) => (e) => {
+    const raw = e.target.value;
+    setPrefs((p) => ({ ...p, [key]: raw }));
+    setNumberErrors((prev) => ({ ...prev, [key]: validateNumber(key, raw) }));
+  };
+
+  // Returns true when every number on the given step is valid.
+  const checkStep = (stepIndex) => {
+    const keys = Object.keys(NUMBER_RULES).filter(
+      (key) => stepIndex === undefined || NUMBER_RULES[key].step === stepIndex
+    );
+    const found = {};
+    keys.forEach((key) => {
+      found[key] = validateNumber(key, prefs[key]);
+    });
+    setNumberErrors((prev) => ({ ...prev, ...found }));
+    const firstError = Object.values(found).find(Boolean);
+    if (firstError) toast.error(firstError);
+    return !firstError;
+  };
+
+  const otherPetsError =
+    String(prefs.otherPets || '').length > 100
+      ? 'Other pets cannot exceed 100 characters.'
+      : '';
+
   useEffect(() => {
     if (!isOpen) return;
     setStep(0);
+    setNumberErrors({});
     if (user?.adoptionPreferences) {
       setPrefs((prev) => ({ ...prev, ...user.adoptionPreferences }));
     }
   }, [isOpen, user]);
 
   const handleSave = async () => {
+    if (!checkStep() || otherPetsError) {
+      if (otherPetsError) toast.error(otherPetsError);
+      const firstBad = Object.keys(NUMBER_RULES).find(
+        (key) => validateNumber(key, prefs[key])
+      );
+      if (firstBad) setStep(NUMBER_RULES[firstBad].step);
+      return;
+    }
     setSaving(true);
     try {
-      const res = await api.put('/adoptions/preferences', prefs);
+      const res = await api.put('/adoptions/preferences', {
+        ...prefs,
+        familyMembers: Number(prefs.familyMembers),
+        hoursAvailablePerDay: Number(prefs.hoursAvailablePerDay),
+        monthlyBudget: Number(prefs.monthlyBudget),
+      });
       await refreshUser();
       toast.success('Preferences saved! Compatibility scores updated.');
       onSaved?.(res.data?.data?.preferences);
@@ -58,7 +125,7 @@ const AdoptionPreferencesModal = ({ isOpen, onClose, onSaved }) => {
 
   return (
     <Modal
-      image={IMAGES.FAMILY_WALK}
+      image={IMAGES.KITTENS_MAMA}
       eyebrow="Find your match"
       isOpen={isOpen}
       onClose={onClose}
@@ -76,7 +143,13 @@ const AdoptionPreferencesModal = ({ isOpen, onClose, onSaved }) => {
           </Button>
           {step < 2 ? (
             <Button
-              onClick={() => setStep((s) => s + 1)}
+              onClick={() => {
+                if (checkStep(step) && !(step === 1 && otherPetsError)) {
+                  setStep((s) => s + 1);
+                } else if (step === 1 && otherPetsError) {
+                  toast.error(otherPetsError);
+                }
+              }}
               rightIcon={<ArrowRight className="h-4 w-4" />}
             >
               Next Step
@@ -175,15 +248,20 @@ const AdoptionPreferencesModal = ({ isOpen, onClose, onSaved }) => {
               label="Family Members at Home"
               type="number"
               min="1"
+              max="30"
+              step="1"
+              inputMode="numeric"
               value={prefs.familyMembers}
-              onChange={(e) =>
-                setPrefs((p) => ({ ...p, familyMembers: Number(e.target.value) || 1 }))
-              }
+              onKeyDown={blockNegativeKeys(false)}
+              onChange={setNumber('familyMembers')}
+              error={numberErrors.familyMembers}
             />
             <Input
               label="Other Pets at Home"
               placeholder="e.g., none, 1 cat"
               value={prefs.otherPets}
+              maxLength={100}
+              error={otherPetsError}
               onChange={(e) =>
                 setPrefs((p) => ({ ...p, otherPets: e.target.value }))
               }
@@ -223,26 +301,23 @@ const AdoptionPreferencesModal = ({ isOpen, onClose, onSaved }) => {
               type="number"
               step="0.5"
               min="0.5"
+              max="24"
+              inputMode="decimal"
               value={prefs.hoursAvailablePerDay}
-              onChange={(e) =>
-                setPrefs((p) => ({
-                  ...p,
-                  hoursAvailablePerDay: Number(e.target.value) || 1,
-                }))
-              }
+              onKeyDown={blockNegativeKeys(true)}
+              onChange={setNumber('hoursAvailablePerDay')}
+              error={numberErrors.hoursAvailablePerDay}
             />
             <Input
               label="Monthly Pet Care Budget (PKR)"
               type="number"
               min="0"
               step="500"
+              inputMode="numeric"
               value={prefs.monthlyBudget}
-              onChange={(e) =>
-                setPrefs((p) => ({
-                  ...p,
-                  monthlyBudget: Number(e.target.value) || 0,
-                }))
-              }
+              onKeyDown={blockNegativeKeys(false)}
+              onChange={setNumber('monthlyBudget')}
+              error={numberErrors.monthlyBudget}
             />
           </div>
         </div>

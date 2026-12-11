@@ -139,11 +139,17 @@ export const updateProfile = asyncHandler(async (req, res) => {
     }
   }
 
+  const wantsAvatarRemoved =
+    req.body.removeAvatar === true || req.body.removeAvatar === 'true';
+
   if (req.file) {
     const uploaded = await resolveUploadedFile(req.file, 'pawconnect/avatars');
     if (uploaded?.url) {
       user.avatar = uploaded.url;
     }
+  } else if (wantsAvatarRemoved) {
+    // Owner pressed "Remove Picture": go back to the initials avatar.
+    user.avatar = '';
   } else if (typeof req.body.avatar === 'string' && req.body.avatar.trim()) {
     user.avatar = req.body.avatar.trim();
   }

@@ -80,13 +80,28 @@ const AdoptionDetailPage = () => {
     setRequestType(type);
   };
 
+  const trimmedMessage = message.trim();
+  const messageError = !trimmedMessage
+    ? 'Please write a short message to the shelter.'
+    : trimmedMessage.length < 20
+    ? `Please write at least 20 characters (${trimmedMessage.length}/20).`
+    : trimmedMessage.length > 1000
+    ? 'Message cannot exceed 1000 characters.'
+    : '';
+  const [messageTouched, setMessageTouched] = useState(false);
+
   const handleSubmitRequest = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
+    setMessageTouched(true);
+    if (messageError) {
+      toast.error(messageError);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await api.post(`/adoptions/${id}/request`, {
         type: requestType,
-        message,
+        message: trimmedMessage,
         preferences: user?.adoptionPreferences || {},
       });
       toast.success(
@@ -94,6 +109,7 @@ const AdoptionDetailPage = () => {
       );
       setRequestType(null);
       setMessage('');
+      setMessageTouched(false);
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
@@ -134,7 +150,7 @@ const AdoptionDetailPage = () => {
     );
   }
 
-  const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION;
+  const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER;
   const isAvailable = pet.status === 'available';
     const isOwnListing =
     user && (pet.postedBy?._id === user._id || pet.postedBy === user._id);
@@ -478,7 +494,7 @@ const AdoptionDetailPage = () => {
 
       {/* Request Adoption/Foster Modal */}
       <Modal
-        image={IMAGES.FAMILY_WALK}
+        image={IMAGES.FAMILY_PARK}
         eyebrow="Adoption request"
         isOpen={Boolean(requestType)}
         onClose={() => setRequestType(null)}
@@ -504,11 +520,15 @@ const AdoptionDetailPage = () => {
           </>
         }
       >
-        <form onSubmit={handleSubmitRequest} className="space-y-4">
+        <form onSubmit={handleSubmitRequest} className="space-y-4" noValidate>
           <Textarea
             label="Tell the shelter about your home & why you'd love to welcome this pet"
+            required
             rows={4}
+            maxLength={1000}
             value={message}
+            error={messageTouched ? messageError : ''}
+            onBlur={() => setMessageTouched(true)}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Share your daily routine, family members, and previous pet experience..."
           />

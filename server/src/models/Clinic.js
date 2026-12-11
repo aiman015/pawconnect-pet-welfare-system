@@ -85,16 +85,32 @@ const clinicSchema = new mongoose.Schema(
         },
       },
     },
+    // Vets must enter a phone in the Vet Console (checked in clinicRoutes).
+    // Listings added from public sources may not have a verified number yet.
     phone: {
       type: String,
-      required: [true, 'Phone number is required'],
       trim: true,
       maxlength: 30,
+      default: '',
     },
     email: {
       type: String,
       trim: true,
       lowercase: true,
+      default: '',
+    },
+    // The clinic's own website. The Contact / On-Call button opens this first.
+    website: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
+    // A verified public listing or booking page, used when there is no website.
+    contactUrl: {
+      type: String,
+      trim: true,
+      maxlength: 300,
       default: '',
     },
     timings: {
@@ -129,7 +145,8 @@ const clinicSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       max: 5,
-      default: 4.5,
+      // starts at 0 and only changes when real users leave reviews
+      default: 0,
     },
     numReviews: {
       type: Number,

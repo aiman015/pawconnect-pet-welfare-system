@@ -18,6 +18,8 @@ import AuditLog from '../models/AuditLog.js';
 import CARE_GUIDES_SEED from '../data/careGuidesData.js';
 import {
   buildClinicsSeed,
+  LEGACY_SAMPLE_CLINIC_NAMES,
+  RETIRED_HELPLINE_NAMES,
   EMERGENCY_CONTACTS_SEED,
 } from '../data/clinicsSeedData.js';
 import { buildRescuesSeed } from '../data/rescuesSeedData.js';
@@ -419,41 +421,79 @@ const runSeed = async () => {
       }
     }
 
-    // Seed Veterinary Clinics (14 clinics across Islamabad/Rawalpindi/Lahore/Karachi)
-    const clinicCount = await Clinic.countDocuments();
-    if (clinicCount === 0 && vetUser && adminUser) {
-      const clinicDocs = buildClinicsSeed(vetUser._id, adminUser._id);
-      const insertedClinics = await Clinic.insertMany(clinicDocs);
-      console.log(`Seeded ${insertedClinics.length} veterinary clinics.`);
+    // Veterinary clinics: real listings from public sources.
+    // Runs on every seed, so an existing database is brought up to date:
+    //  1. old made-up sample clinics (and their sample appointments) are removed
+    //  2. each real clinic is added, or its listing details refreshed by name
+    //     (reviews and ratings left by users are kept)
+    if (vetUser) {
+      const legacy = await Clinic.find({
+        name: { $in: LEGACY_SAMPLE_CLINIC_NAMES },
+      }).select('_id');
+      if (legacy.length > 0) {
+        const legacyIds = legacy.map((c) => c._id);
+        await Appointment.deleteMany({ clinic: { $in: legacyIds } });
+        await RescueCase.updateMany(
+          { assignedClinic: { $in: legacyIds } },
+          { $unset: { assignedClinic: '' } }
+        );
+        await Clinic.deleteMany({ _id: { $in: legacyIds } });
+        console.log(`Removed ${legacy.length} old sample clinics.`);
+      }
 
-      // Seed starter appointments between demo owner and vet clinic
+      const clinicDocs = buildClinicsSeed(vetUser._id);
+      let added = 0;
+      let refreshed = 0;
+      for (const doc of clinicDocs) {
+        const { reviews, rating, numReviews, ...listing } = doc;
+        const existing = await Clinic.findOne({ name: doc.name });
+        if (existing) {
+          Object.assign(existing, listing);
+          await existing.save();
+          refreshed += 1;
+        } else {
+          await Clinic.create(doc);
+          added += 1;
+        }
+      }
+      console.log(
+        `Veterinary clinics: ${added} added, ${refreshed} refreshed (${clinicDocs.length} real listings).`
+      );
+
+      // Starter appointments for the demo owner, only if they have none yet.
       if (ownerUser) {
+        const existingAppts = await Appointment.countDocuments({ user: ownerUser._id });
         const ownerPets = await Pet.find({ owner: ownerUser._id, isActive: true });
         const milo = ownerPets.find((p) => p.name === 'Milo') || ownerPets[0];
         const cleo = ownerPets.find((p) => p.name === 'Cleo') || ownerPets[0];
-        const primaryClinic = insertedClinics[0];
+        const primaryClinic = await Clinic.findOne({ name: "Dr. Rana's Pet Care Center" });
 
-        if (primaryClinic && milo) {
-          const nextWeek = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+        if (existingAppts === 0 && primaryClinic && milo) {
+          const inDays = (n) => {
+            const d = new Date();
+            d.setDate(d.getDate() + n);
+            d.setHours(0, 0, 0, 0);
+            return d;
+          };
           await Appointment.insertMany([
             {
               clinic: primaryClinic._id,
-              doctor: 'Dr. Sana Malik',
+              doctor: 'Dr. Akmal M. Rana',
               user: ownerUser._id,
               pet: cleo?._id || milo._id,
-              date: nextWeek,
+              date: inDays(3),
               time: '11:30',
-              reason: 'Annual FVRCP vaccination booster & wellness check',
+              reason: 'Annual vaccination booster & wellness check',
               status: 'pending',
             },
             {
               clinic: primaryClinic._id,
-              doctor: 'Dr. Bilal Qureshi',
+              doctor: 'Any Available Doctor',
               user: ownerUser._id,
               pet: milo._id,
-              date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+              date: inDays(7),
               time: '16:00',
-              reason: 'Dental scaling & routine physical exam',
+              reason: 'Dental check & routine physical exam',
               status: 'confirmed',
               vetResponseNote: 'Confirmed! Please arrive 10 minutes early.',
             },
@@ -463,12 +503,27 @@ const runSeed = async () => {
       }
     }
 
-    // Seed Emergency Helplines
-    const emergencyCount = await EmergencyContact.countDocuments();
-    if (emergencyCount === 0) {
-      await EmergencyContact.insertMany(EMERGENCY_CONTACTS_SEED);
-      console.log(`Seeded ${EMERGENCY_CONTACTS_SEED.length} emergency helplines.`);
+    // Older databases: give listings that shared a photo their own picture.
+    await AdoptablePet.updateOne(
+      { name: 'Mochi', photos: ['/images/cats-roof.jpg', '/images/cat-white.jpg'] },
+      { $set: { photos: ['/images/cat-ragdoll.jpg'] } }
+    );
+    await AdoptablePet.updateOne(
+      { name: 'Bella', photos: ['/images/dog-cat-play.jpg', '/images/pup-bernese.jpg'] },
+      { $set: { photos: ['/images/dog-cat-play.jpg'] } }
+    );
+    await RescueCase.updateOne(
+      { animalType: 'cat', estimatedAge: '1 year', photos: ['/images/cat-family.jpg'] },
+      { $set: { photos: ['/images/cats-roof.jpg'] } }
+    );
+
+    // Emergency helplines: remove retired placeholder numbers, then add or
+    // refresh each helpline by name.
+    await EmergencyContact.deleteMany({ name: { $in: RETIRED_HELPLINE_NAMES } });
+    for (const line of EMERGENCY_CONTACTS_SEED) {
+      await EmergencyContact.updateOne({ name: line.name }, { $set: line }, { upsert: true });
     }
+    console.log(`Emergency helplines up to date (${EMERGENCY_CONTACTS_SEED.length}).`);
 
     // Seed Sample Rescue Cases
     const rescueCount = await RescueCase.countDocuments();

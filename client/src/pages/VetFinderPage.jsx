@@ -1,23 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   CalendarCheck,
   Clock,
-  Filter,
-  Home,
   LocateFixed,
   MapPin,
   Search,
   Siren,
-  SlidersHorizontal,
   Stethoscope,
   X,
 } from 'lucide-react';
 import api from '../api/axios';
 import PageBanner from '../components/layout/PageBanner';
 import PageTransition from '../components/common/PageTransition';
-import ClinicMap from '../components/vets/ClinicMap';
+import ClinicMap, { PAKISTAN_CENTER, PAKISTAN_ZOOM } from '../components/vets/ClinicMap';
 import AppointmentModal from '../components/vets/AppointmentModal';
 import ClinicCard from '../components/vets/ClinicCard';
 import {
@@ -35,513 +32,419 @@ import { useAuth } from '../hooks/useAuth';
 import { useDebounce } from '../hooks/useDebounce';
 import { getFriendlyErrorMessage } from '../utils/validators';
 
-const CITY_CENTERS = {
-  all: [33.6844, 73.0479],
-  Islamabad: [33.6844, 73.0479],
-  Rawalpindi: [33.5651, 73.0169],
-  Lahore: [31.5204, 74.3587],
-  Karachi: [24.8607, 67.0011],
-};
-
-const SERVICE_FILTER_OPTIONS = [
-  { key: 'vaccination', label: 'Vaccination' },
-  { key: 'surgery', label: 'Surgery' },
-  { key: 'grooming', label: 'Grooming' },
-  { key: 'dental', label: 'Pet Dental Care' },
-  { key: 'exotic-care', label: 'Bird / Rabbit / Fish / Exotic' },
+const PET_OPTIONS = [
+  { value: 'all', label: 'Any pet' },
+  { value: 'dog', label: 'Dog' },
+  { value: 'cat', label: 'Cat' },
+  { value: 'bird', label: 'Bird' },
+  { value: 'rabbit', label: 'Rabbit' },
+  { value: 'exotic', label: 'Other / exotic pet' },
 ];
 
-const SPECIALIZATION_OPTIONS = [
-  { value: 'all', label: 'All Specializations' },
-  { value: 'Emergency', label: 'Emergency & Critical Care' },
-  { value: 'Surgery', label: 'Surgery & Orthopedics' },
-  { value: 'Avian', label: 'Avian & Exotic Medicine' },
-  { value: 'Dental', label: 'Dentistry' },
-  { value: 'Dermatology', label: 'Dermatology' },
-  { value: 'Internal Medicine', label: 'Internal Medicine' },
+const SORT_OPTIONS = [
+  { value: 'rating', label: 'Top rated' },
+  { value: 'name', label: 'Name (A–Z)' },
 ];
 
-const PET_FILTER_OPTIONS = [
-  { value: 'all', label: 'All Pet Types' },
-  { value: 'dog', label: 'Dogs' },
-  { value: 'cat', label: 'Cats' },
-  { value: 'bird', label: 'Birds' },
-  { value: 'rabbit', label: 'Rabbits' },
-  { value: 'fish', label: 'Fish' },
-  { value: 'turtle', label: 'Turtles' },
-  { value: 'hamster', label: 'Hamsters' },
-  { value: 'exotic', label: 'Exotic Pets' },
-];
+// A round on/off button for the two quick filters.
+const QuickToggle = ({ active, onClick, icon: Icon, label, tone }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 ${
+      active
+        ? tone === 'danger'
+          ? 'border-danger bg-danger text-white'
+          : 'border-brand-500 bg-brand-500 text-white'
+        : 'border-line bg-surface text-ink-900 hover:bg-surface-2'
+    }`}
+  >
+    <Icon className={`h-4 w-4 ${active ? '' : tone === 'danger' ? 'text-danger' : 'text-brand-500'}`} />
+    {label}
+  </button>
+);
 
 const VetFinderPage = () => {
   const { user, isAuthenticated } = useAuth();
 
   const [clinics, setClinics] = useState([]);
+  const [mapClinics, setMapClinics] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
+  const [filterOptions, setFilterOptions] = useState({ cities: [], areas: [] });
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  // Only the newest request may update the list, so a slow older reply
+  // can never overwrite the results of what was typed last.
+  const requestIdRef = useRef(0);
 
-  // Filters
+  // Search
   const [search, setSearch] = useState('');
   const [city, setCity] = useState('all');
-  const [area, setArea] = useState('');
+  const [area, setArea] = useState('all');
   const [petType, setPetType] = useState('all');
-  const [specialization, setSpecialization] = useState('all');
-  const [selectedServices, setSelectedServices] = useState([]);
   const [emergencyOnly, setEmergencyOnly] = useState(false);
-  const [homeVisitOnly, setHomeVisitOnly] = useState(false);
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [sort, setSort] = useState('rating');
   const [page, setPage] = useState(1);
 
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [userLocation, setUserLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   const [bookingClinic, setBookingClinic] = useState(null);
 
   const debouncedSearch = useDebounce(search, 300);
-  const debouncedArea = useDebounce(area, 300);
+  const searchText = debouncedSearch.trim().slice(0, 80);
 
   const fetchClinics = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    const isLatest = () => requestId === requestIdRef.current;
     setLoading(true);
     setErrorMsg('');
     try {
-      const params = {
-        page,
-        limit: 8,
-        sort,
-      };
-      if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+      const params = { page, limit: 8, sort };
+      if (searchText) params.search = searchText;
       if (city !== 'all') params.city = city;
-      if (debouncedArea.trim()) params.area = debouncedArea.trim();
+      if (area !== 'all') params.area = area;
       if (petType !== 'all') params.petType = petType;
-      if (specialization !== 'all') params.specialization = specialization;
-      if (selectedServices.length > 0) params.service = selectedServices.join(',');
       if (emergencyOnly) params.emergency = 'true';
-      if (homeVisitOnly) params.homeVisit = 'true';
       if (openNowOnly) params.openNow = 'true';
       if (userLocation) {
         params.lat = userLocation.lat;
         params.lng = userLocation.lng;
-        params.radius = 'all'; // Keep results visible with distance calculation
+        params.radius = 'all'; // keep every clinic, just add the distance
       }
 
       const res = await api.get('/clinics', { params });
-      setClinics(res.data?.data?.clinics || []);
-      setPagination(
-        res.data?.data?.pagination || { total: 0, page: 1, totalPages: 1 }
-      );
+      if (!isLatest()) return;
+      const found = res.data?.data?.clinics || [];
+      setClinics(found);
+      setMapClinics(res.data?.data?.mapClinics || found);
+      setPagination(res.data?.data?.pagination || { total: 0, page: 1, totalPages: 1 });
     } catch (error) {
-      setErrorMsg(getFriendlyErrorMessage(error));
+      if (isLatest()) setErrorMsg(getFriendlyErrorMessage(error));
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [
-    page,
-    sort,
-    debouncedSearch,
-    city,
-    debouncedArea,
-    petType,
-    specialization,
-    selectedServices,
-    emergencyOnly,
-    homeVisitOnly,
-    openNowOnly,
-    userLocation,
-  ]);
+  }, [page, sort, searchText, city, area, petType, emergencyOnly, openNowOnly, userLocation]);
 
   useEffect(() => {
     fetchClinics();
   }, [fetchClinics]);
 
-  const toggleService = (key) => {
-    setPage(1);
-    setSelectedServices((prev) =>
-      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+  // Cities and areas that really have clinics.
+  useEffect(() => {
+    api
+      .get('/clinics/filters')
+      .then((res) => {
+        setFilterOptions({
+          cities: res.data?.data?.cities || [],
+          areas: res.data?.data?.areas || [],
+        });
+      })
+      .catch(() => {});
+  }, []);
+
+  const cityOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All of Pakistan' },
+      ...filterOptions.cities.map((c) => ({ value: c.name, label: c.name })),
+    ],
+    [filterOptions.cities]
+  );
+
+  // Areas of the chosen city only.
+  const areaOptions = useMemo(() => {
+    if (city === 'all') return [{ value: 'all', label: 'Pick a city first' }];
+    const inCity = filterOptions.areas.filter(
+      (a) => a.city.toLowerCase() === city.toLowerCase()
     );
+    return [
+      { value: 'all', label: 'All areas' },
+      ...inCity.map((a) => ({ value: a.area, label: a.area })),
+    ];
+  }, [city, filterOptions.areas]);
+
+  const updateFilter = (setter) => (value) => {
+    setter(value);
+    setPage(1);
   };
 
-  const resetFilters = () => {
+  // Each active filter, with a way to remove just that one.
+  const activeFilters = [
+    searchText && { key: 'search', label: `“${searchText}”`, clear: () => setSearch('') },
+    city !== 'all' && {
+      key: 'city',
+      label: city,
+      clear: () => {
+        setCity('all');
+        setArea('all');
+      },
+    },
+    area !== 'all' && { key: 'area', label: area, clear: () => setArea('all') },
+    petType !== 'all' && {
+      key: 'pet',
+      label: PET_OPTIONS.find((p) => p.value === petType)?.label,
+      clear: () => setPetType('all'),
+    },
+    emergencyOnly && { key: 'er', label: '24/7 Emergency', clear: () => setEmergencyOnly(false) },
+    openNowOnly && { key: 'open', label: 'Open now', clear: () => setOpenNowOnly(false) },
+  ].filter(Boolean);
+
+  const clearAll = () => {
     setSearch('');
     setCity('all');
-    setArea('');
+    setArea('all');
     setPetType('all');
-    setSpecialization('all');
-    setSelectedServices([]);
     setEmergencyOnly(false);
-    setHomeVisitOnly(false);
     setOpenNowOnly(false);
-    setSort('rating');
     setPage(1);
   };
+
+  // Changes whenever the result set changes, so the map re-fits to the pins.
+  const mapFocusKey = JSON.stringify([
+    searchText,
+    city,
+    area,
+    petType,
+    emergencyOnly,
+    openNowOnly,
+    mapClinics.length,
+  ]);
 
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported by your browser. Filter by city instead.');
+      toast.error('Your browser cannot share location. Pick your city instead.');
       return;
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        setUserLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setSort('nearest');
         setPage(1);
-        toast.success('Location detected! Sorting clinics by nearest distance.');
+        toast.success('Showing the nearest clinics first.');
       },
       (err) => {
         setLocating(false);
-        if (err.code === 1) {
-          toast.error('Location permission denied. Please choose your city from the filter.');
-        } else {
-          toast.error('Could not determine location. Showing all clinics by city.');
-        }
+        toast.error(
+          err.code === 1
+            ? 'Location permission was denied. Pick your city instead.'
+            : 'Could not find your location. Pick your city instead.'
+        );
       },
       { timeout: 8000 }
     );
   };
 
-  const mapCenter = userLocation
-    ? [userLocation.lat, userLocation.lng]
-    : clinics[0]?.location?.coordinates
-    ? [clinics[0].location.coordinates[1], clinics[0].location.coordinates[0]]
-    : CITY_CENTERS[city] || CITY_CENTERS.all;
-
-  const filterPanelContent = (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 font-display text-lg font-bold text-ink-900">
-          <Filter className="h-4 w-4 text-brand-500" />
-          Filter Clinics
-        </h2>
-        <button
-          type="button"
-          onClick={resetFilters}
-          className="text-xs font-bold text-brand-500 hover:underline"
-        >
-          Reset All
-        </button>
-      </div>
-
-      <Select
-        label="City"
-        value={city}
-        onChange={(e) => {
-          setCity(e.target.value);
-          setPage(1);
-        }}
-        options={[
-          { value: 'all', label: 'All Cities' },
-          { value: 'Islamabad', label: 'Islamabad' },
-          { value: 'Rawalpindi', label: 'Rawalpindi' },
-          { value: 'Lahore', label: 'Lahore' },
-          { value: 'Karachi', label: 'Karachi' },
-        ]}
-      />
-
-      <Input
-        label="Area / Sector"
-        placeholder="e.g., F-7, DHA, Gulberg"
-        value={area}
-        onChange={(e) => {
-          setArea(e.target.value);
-          setPage(1);
-        }}
-      />
-
-      <Select
-        label="Pet Type Treated"
-        value={petType}
-        onChange={(e) => {
-          setPetType(e.target.value);
-          setPage(1);
-        }}
-        options={PET_FILTER_OPTIONS}
-      />
-
-      <Select
-        label="Doctor Specialization"
-        value={specialization}
-        onChange={(e) => {
-          setSpecialization(e.target.value);
-          setPage(1);
-        }}
-        options={SPECIALIZATION_OPTIONS}
-      />
-
-      {/* Quick Availability Toggles */}
-      <div className="space-y-2 border-t border-ink-700/10 pt-4">
-        <p className="text-xs font-extrabold uppercase tracking-wider text-ink-700">
-          Availability &amp; Visits
-        </p>
-
-        <label className="flex cursor-pointer items-center justify-between rounded-xl bg-surface-2/50 px-3 py-2 text-xs font-bold text-ink-900">
-          <span className="inline-flex items-center gap-1.5 text-danger">
-            <Siren className="h-3.5 w-3.5" /> 24/7 Emergency Service
-          </span>
-          <input
-            type="checkbox"
-            checked={emergencyOnly}
-            onChange={(e) => {
-              setEmergencyOnly(e.target.checked);
-              setPage(1);
-            }}
-            className="h-4 w-4 accent-danger"
-          />
-        </label>
-
-        <label className="flex cursor-pointer items-center justify-between rounded-xl bg-surface-2/50 px-3 py-2 text-xs font-bold text-ink-900">
-          <span className="inline-flex items-center gap-1.5 text-success-700">
-            <Clock className="h-3.5 w-3.5" /> Open Now
-          </span>
-          <input
-            type="checkbox"
-            checked={openNowOnly}
-            onChange={(e) => {
-              setOpenNowOnly(e.target.checked);
-              setPage(1);
-            }}
-            className="h-4 w-4 accent-brand-500"
-          />
-        </label>
-
-        <label className="flex cursor-pointer items-center justify-between rounded-xl bg-surface-2/50 px-3 py-2 text-xs font-bold text-ink-900">
-          <span className="inline-flex items-center gap-1.5">
-            <Home className="h-3.5 w-3.5 bg-brand-500" /> Home Visit Available
-          </span>
-          <input
-            type="checkbox"
-            checked={homeVisitOnly}
-            onChange={(e) => {
-              setHomeVisitOnly(e.target.checked);
-              setPage(1);
-            }}
-            className="h-4 w-4 accent-brand-500"
-          />
-        </label>
-      </div>
-
-      {/* Services Checkboxes */}
-      <div className="space-y-2 border-t border-ink-700/10 pt-4">
-        <p className="text-xs font-extrabold uppercase tracking-wider text-ink-700">
-          Services Offered
-        </p>
-        {SERVICE_FILTER_OPTIONS.map((srv) => (
-          <label
-            key={srv.key}
-            className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-1.5 text-xs font-bold text-ink-900 hover:bg-surface-2/50"
-          >
-            <span>{srv.label}</span>
-            <input
-              type="checkbox"
-              checked={selectedServices.includes(srv.key)}
-              onChange={() => toggleService(srv.key)}
-              className="h-4 w-4 accent-brand-500"
-            />
-          </label>
-        ))}
-      </div>
-    </div>
-  );
+  const resultLabel = loading
+    ? 'Searching clinics…'
+    : `${pagination.total} clinic${pagination.total === 1 ? '' : 's'} found`;
 
   return (
-    <PageTransition className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
-      {/* Header */}
+    <PageTransition className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <PageBanner
         image={IMAGES.VET_PUPPY}
         imagePos="50% 40%"
         badge="Veterinary Network"
-        title="Veterinary Hospital &amp; Doctor Finder"
-        subtitle="Discover verified clinics, emergency hospitals, exotic specialists, and request appointments."
+        title="Find a Vet"
+        subtitle="Search real veterinary clinics across Pakistan, see them on the map and request an appointment."
         actions={
-          <>
-        <div className="flex flex-wrap gap-2">
-          {isAuthenticated && (
-            <Link to="/appointments">
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<CalendarCheck className="h-4 w-4" />}
-              >
-                My Appointments
-              </Button>
-            </Link>
-          )}
-          {(user?.role === 'vet' || user?.role === 'admin') && (
-            <Link to="/vet-console">
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<Stethoscope className="h-4 w-4" />}
-              >
-                Manage Clinic
-              </Button>
-            </Link>
-          )}
-        </div>
-          </>
+          <div className="flex flex-wrap gap-2">
+            {isAuthenticated && (
+              <Link to="/appointments">
+                <Button variant="outline" size="sm" leftIcon={<CalendarCheck className="h-4 w-4" />}>
+                  My Appointments
+                </Button>
+              </Link>
+            )}
+            {(user?.role === 'vet' || user?.role === 'admin') && (
+              <Link to="/vet-console">
+                <Button variant="outline" size="sm" leftIcon={<Stethoscope className="h-4 w-4" />}>
+                  Manage Clinic
+                </Button>
+              </Link>
+            )}
+          </div>
         }
       />
 
-      {/* Top Search & Geolocation Bar */}
-      <Card padding="p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+      {/* One search bar */}
+      <Card padding="p-4 sm:p-5" className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <Input
-            placeholder="Search clinic name, doctor, specialization, or area..."
+            aria-label="Search clinics"
+            placeholder="Search a clinic, doctor or area…"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            maxLength={80}
+            onChange={(e) => updateFilter(setSearch)(e.target.value)}
             leftIcon={<Search className="h-4 w-4" />}
             wrapperClassName="flex-1"
           />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="md"
-              loading={locating}
-              onClick={handleUseMyLocation}
-              leftIcon={<LocateFixed className="h-4 w-4 text-brand-500" />}
+          <Button
+            variant="outline"
+            loading={locating}
+            onClick={handleUseMyLocation}
+            leftIcon={<LocateFixed className="h-4 w-4 text-brand-500" />}
+            className="shrink-0"
+          >
+            {userLocation ? 'Location on' : 'Near me'}
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Select
+            label="City"
+            value={city}
+            onChange={(e) => {
+              setCity(e.target.value);
+              setArea('all');
+              setPage(1);
+            }}
+            options={cityOptions}
+          />
+          <Select
+            label="Area"
+            value={area}
+            disabled={city === 'all'}
+            onChange={(e) => updateFilter(setArea)(e.target.value)}
+            options={areaOptions}
+          />
+          <Select
+            label="Pet"
+            value={petType}
+            onChange={(e) => updateFilter(setPetType)(e.target.value)}
+            options={PET_OPTIONS}
+          />
+          <Select
+            label="Sort by"
+            value={sort}
+            onChange={(e) => updateFilter(setSort)(e.target.value)}
+            options={
+              userLocation
+                ? [{ value: 'nearest', label: 'Nearest first' }, ...SORT_OPTIONS]
+                : SORT_OPTIONS
+            }
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <QuickToggle
+            active={emergencyOnly}
+            onClick={() => updateFilter(setEmergencyOnly)(!emergencyOnly)}
+            icon={Siren}
+            label="24/7 Emergency"
+            tone="danger"
+          />
+          <QuickToggle
+            active={openNowOnly}
+            onClick={() => updateFilter(setOpenNowOnly)(!openNowOnly)}
+            icon={Clock}
+            label="Open now"
+          />
+          {activeFilters.length > 0 && (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="ml-auto text-sm font-bold text-brand-500 hover:underline"
             >
-              Use My Location
-            </Button>
-            <Select
-              value={sort}
-              onChange={(e) => {
-                setSort(e.target.value);
-                setPage(1);
-              }}
-              wrapperClassName="w-44"
-              options={[
-                { value: 'rating', label: 'Highest Rated' },
-                ...(userLocation
-                  ? [{ value: 'nearest', label: 'Nearest First' }]
-                  : []),
-                { value: 'name', label: 'Name (A–Z)' },
-              ]}
-            />
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={() => setMobileFilterOpen(true)}
-              leftIcon={<SlidersHorizontal className="h-4 w-4" />}
-              className="lg:hidden"
-            >
-              Filters
-            </Button>
-          </div>
+              Clear all
+            </button>
+          )}
         </div>
       </Card>
 
-      {/* Main Layout: Sidebar + Split List & Map */}
+      {/* Results + map */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Desktop Filter Sidebar */}
-        <aside className="hidden lg:col-span-3 lg:block">
-          <Card padding="p-5" className="sticky top-24">
-            {filterPanelContent}
-          </Card>
-        </aside>
+        <section className="space-y-4 lg:col-span-7" aria-label="Clinic results">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-ink-900" aria-live="polite">
+              {resultLabel}
+            </p>
+            {userLocation && (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-success-700">
+                <MapPin className="h-3.5 w-3.5" /> Distances shown
+              </span>
+            )}
+          </div>
 
-        {/* Results + Map */}
-        <div className="space-y-6 lg:col-span-9">
-          <div className="grid gap-6 xl:grid-cols-12">
-            {/* Results Column */}
-            <div className="space-y-4 xl:col-span-6">
-              <div className="flex items-center justify-between text-xs font-bold text-ink-700">
-                <span>
-                  Showing {clinics.length} of {pagination.total} veterinary clinics
-                </span>
-                {userLocation && (
-                  <span className="inline-flex items-center gap-1 text-success-700">
-                    <MapPin className="h-3.5 w-3.5" /> Distance enabled
-                  </span>
-                )}
-              </div>
-
-              {loading ? (
-                <div className="space-y-4">
-                  {[1, 2, 3].map((i) => (
-                    <SkeletonCard key={i} />
+          {loading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <SkeletonCard key={i} />
+              ))}
+            </div>
+          ) : errorMsg ? (
+            <ErrorState message={errorMsg} onRetry={fetchClinics} />
+          ) : clinics.length === 0 ? (
+            <Card padding="p-6" className="text-center">
+              <EmptyState
+                icon={Stethoscope}
+                title="No clinic found"
+                description={
+                  activeFilters.length > 0
+                    ? 'Remove one of these to see more clinics:'
+                    : 'No clinics are listed yet.'
+                }
+              />
+              {activeFilters.length > 0 && (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {activeFilters.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => {
+                        f.clear();
+                        setPage(1);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-xs font-bold text-ink-900 hover:border-danger/40 hover:text-danger"
+                    >
+                      {f.label}
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   ))}
-                </div>
-              ) : errorMsg ? (
-                <ErrorState message={errorMsg} onRetry={fetchClinics} />
-              ) : clinics.length === 0 ? (
-                <EmptyState
-                  icon={Stethoscope}
-                  title="No clinics match your filters"
-                  description="Try widening your city, clearing a service toggle, or resetting filters."
-                  actionLabel="Reset Filters"
-                  onAction={resetFilters}
-                />
-              ) : (
-                <div className="space-y-4">
-                  {clinics.map((clinic) => (
-                    <ClinicCard
-                      key={clinic._id}
-                      clinic={clinic}
-                      onBook={setBookingClinic}
-                    />
-                  ))}
-
-                  <Pagination
-                    currentPage={pagination.page}
-                    totalPages={pagination.totalPages}
-                    onPageChange={setPage}
-                    className="pt-2"
-                  />
+                  <Button size="sm" onClick={clearAll}>
+                    Show all clinics
+                  </Button>
                 </div>
               )}
-            </div>
-
-            {/* Leaflet OpenStreetMap Column */}
-            <div className="xl:col-span-6">
-              <div className="sticky top-24">
-                <ClinicMap
-                  clinics={clinics}
-                  userLocation={userLocation}
-                  center={mapCenter}
-                  zoom={userLocation ? 12 : city === 'all' ? 6 : 12}
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {clinics.map((clinic, index) => (
+                <ClinicCard
+                  key={clinic._id}
+                  clinic={clinic}
+                  onBook={setBookingClinic}
+                  priority={index < 2}
                 />
-              </div>
+              ))}
+              <Pagination
+                currentPage={pagination.page}
+                totalPages={pagination.totalPages}
+                onPageChange={setPage}
+                className="pt-2"
+              />
             </div>
-          </div>
-        </div>
-      </div>
+          )}
+        </section>
 
-      {/* Mobile Filter Drawer */}
-      {mobileFilterOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            onClick={() => setMobileFilterOpen(false)}
-            className="fixed inset-0 bg-ink-900/45 backdrop-blur-xs"
-          />
-          <aside className="fixed bottom-0 left-0 top-0 w-80 max-w-[85vw] overflow-y-auto bg-ivory p-5 shadow-soft-lg">
-            <div className="mb-4 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen(false)}
-                className="rounded-xl p-1.5 text-ink-700 hover:bg-surface-2"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {filterPanelContent}
-            <Button
-              fullWidth
-              className="mt-6"
-              onClick={() => setMobileFilterOpen(false)}
-            >
-              Show {pagination.total} Results
-            </Button>
-          </aside>
-        </div>
-      )}
+        <aside className="lg:col-span-5" aria-label="Map">
+          <div className="lg:sticky lg:top-24">
+            <ClinicMap
+              clinics={mapClinics}
+              userLocation={userLocation}
+              center={PAKISTAN_CENTER}
+              zoom={PAKISTAN_ZOOM}
+              fitToClinics
+              focusKey={mapFocusKey}
+            />
+            <p className="mt-2 text-xs text-ink-500">
+              {mapClinics.length} clinic{mapClinics.length === 1 ? '' : 's'} on the map.
+            </p>
+          </div>
+        </aside>
+      </div>
 
       <AppointmentModal
         isOpen={Boolean(bookingClinic)}
@@ -553,4 +456,3 @@ const VetFinderPage = () => {
 };
 
 export default VetFinderPage;
-

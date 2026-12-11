@@ -4,6 +4,35 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Pale backgrounds follow the theme (light tint in light mode, deep tint in dark mode).
+      backgroundColor: {
+        brand: { 50: 'rgb(var(--tint-brand-50) / <alpha-value>)', 100: 'rgb(var(--tint-brand-100) / <alpha-value>)' },
+        accent: { 50: 'rgb(var(--tint-accent-50) / <alpha-value>)', 100: 'rgb(var(--tint-accent-100) / <alpha-value>)' },
+        warmth: { 50: 'rgb(var(--tint-warmth-50) / <alpha-value>)', 100: 'rgb(var(--tint-warmth-100) / <alpha-value>)' },
+        success: { 50: 'rgb(var(--tint-success-50) / <alpha-value>)', 100: 'rgb(var(--tint-success-100) / <alpha-value>)' },
+        warning: { 50: 'rgb(var(--tint-warning-50) / <alpha-value>)', 100: 'rgb(var(--tint-warning-100) / <alpha-value>)' },
+        danger: { 50: 'rgb(var(--tint-danger-50) / <alpha-value>)', 100: 'rgb(var(--tint-danger-100) / <alpha-value>)' },
+        info: { 50: 'rgb(var(--tint-info-50) / <alpha-value>)', 100: 'rgb(var(--tint-info-100) / <alpha-value>)' },
+      },
+      gradientColorStops: {
+        brand: { 50: 'rgb(var(--tint-brand-50) / <alpha-value>)', 100: 'rgb(var(--tint-brand-100) / <alpha-value>)' },
+        accent: { 50: 'rgb(var(--tint-accent-50) / <alpha-value>)', 100: 'rgb(var(--tint-accent-100) / <alpha-value>)' },
+        warmth: { 50: 'rgb(var(--tint-warmth-50) / <alpha-value>)', 100: 'rgb(var(--tint-warmth-100) / <alpha-value>)' },
+        success: { 50: 'rgb(var(--tint-success-50) / <alpha-value>)', 100: 'rgb(var(--tint-success-100) / <alpha-value>)' },
+        warning: { 50: 'rgb(var(--tint-warning-50) / <alpha-value>)', 100: 'rgb(var(--tint-warning-100) / <alpha-value>)' },
+        danger: { 50: 'rgb(var(--tint-danger-50) / <alpha-value>)', 100: 'rgb(var(--tint-danger-100) / <alpha-value>)' },
+        info: { 50: 'rgb(var(--tint-info-50) / <alpha-value>)', 100: 'rgb(var(--tint-info-100) / <alpha-value>)' },
+      },
+      // Dark "700" text used on those backgrounds turns light in dark mode.
+      textColor: {
+        brand: { 700: 'rgb(var(--tone-brand-700) / <alpha-value>)' },
+        accent: { 700: 'rgb(var(--tone-accent-700) / <alpha-value>)' },
+        warmth: { 700: 'rgb(var(--tone-warmth-700) / <alpha-value>)' },
+        success: { 700: 'rgb(var(--tone-success-700) / <alpha-value>)' },
+        warning: { 700: 'rgb(var(--tone-warning-700) / <alpha-value>)' },
+        danger: { 700: 'rgb(var(--tone-danger-700) / <alpha-value>)' },
+        info: { 700: 'rgb(var(--tone-info-700) / <alpha-value>)' },
+      },
       colors: {
         brand: {
           DEFAULT: '#1F6F5C',

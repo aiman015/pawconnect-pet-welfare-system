@@ -7,7 +7,6 @@ import {
   Copy,
   LocateFixed,
   Package,
-  Phone,
   Printer,
   Share2,
   ShieldAlert,
@@ -19,6 +18,9 @@ import api from '../api/axios';
 import { IMAGES } from '../constants/images';
 import PageTransition from '../components/common/PageTransition';
 import ClinicCard from '../components/vets/ClinicCard';
+import ContactActions from '../components/common/ContactActions';
+import PhoneNumberButton from '../components/common/PhoneNumberButton';
+import ClinicMap, { PAKISTAN_CENTER, PAKISTAN_ZOOM } from '../components/vets/ClinicMap';
 import {
   Badge,
   Button,
@@ -40,13 +42,14 @@ import { useLocalStorage } from '../hooks/useLocalStorage';
 import { formatDate } from '../utils/formatters';
 import { cn } from '../utils/cn';
 
-const KNOWN_CITIES = ['Islamabad', 'Rawalpindi', 'Lahore', 'Karachi'];
+// Used until the real city list arrives from the server.
+const DEFAULT_CITIES = ['Islamabad', 'Rawalpindi', 'Lahore', 'Karachi', 'Multan', 'Faisalabad'];
 
 // FR-EMG-02: default the list to the user's registered city
-const normalizeCity = (city) => {
+const normalizeCity = (city, knownCities = DEFAULT_CITIES) => {
   const trimmed = String(city || '').trim();
   if (!trimmed) return 'all';
-  const known = KNOWN_CITIES.find((c) => c.toLowerCase() === trimmed.toLowerCase());
+  const known = knownCities.find((c) => c.toLowerCase() === trimmed.toLowerCase());
   return known || trimmed;
 };
 
@@ -54,6 +57,8 @@ const EmergencyPage = () => {
   const { isAuthenticated, user } = useAuth();
 
   const [clinics, setClinics] = useState([]);
+  const [mapClinics, setMapClinics] = useState([]);
+  const [knownCities, setKnownCities] = useState(DEFAULT_CITIES);
   const [helplines, setHelplines] = useState(FALLBACK_EMERGENCY_HELPLINES);
   const [pets, setPets] = useState([]);
   const [selectedPetId, setSelectedPetId] = useState('');
@@ -90,21 +95,38 @@ const EmergencyPage = () => {
       }
       try {
         let list = [];
+        let pins = [];
         if (cityFilter !== 'all') {
           const res = await api.get('/clinics', {
             params: { ...params, city: cityFilter },
           });
           list = res.data?.data?.clinics || [];
+          pins = res.data?.data?.mapClinics || list;
         }
         // FR-EMG-02: no emergency clinic in the selected city -> show other areas
         if (cityFilter === 'all' || list.length === 0) {
           const res = await api.get('/clinics', { params });
           list = res.data?.data?.clinics || [];
+          pins = res.data?.data?.mapClinics || list;
           if (!isLatest()) return;
           if (cityFilter !== 'all') setNoClinicCity(cityFilter);
         }
+        // On the map, a chosen city shows all of its vets (24/7 in red,
+        // regular clinics in green) so the nearest help there is visible.
+        if (cityFilter !== 'all') {
+          const cityParams = { city: cityFilter, limit: 50 };
+          if (coords) {
+            cityParams.lat = coords.lat;
+            cityParams.lng = coords.lng;
+            cityParams.radius = 'all';
+          }
+          const cityRes = await api.get('/clinics', { params: cityParams });
+          const cityPins = cityRes.data?.data?.mapClinics || cityRes.data?.data?.clinics || [];
+          if (cityPins.length > 0) pins = cityPins;
+        }
         if (!isLatest()) return;
         setClinics(list);
+        setMapClinics(pins);
         setOfflineFallback(false);
       } catch {
         if (!isLatest()) return;
@@ -120,6 +142,7 @@ const EmergencyPage = () => {
           filtered = FALLBACK_EMERGENCY_CLINICS;
         }
         setClinics(filtered);
+        setMapClinics(filtered);
       } finally {
         if (isLatest()) setLoadingClinics(false);
       }
@@ -127,12 +150,27 @@ const EmergencyPage = () => {
     []
   );
 
+  // Cities that really have listed clinics (FR-EMG-02 city list)
+  useEffect(() => {
+    api
+      .get('/clinics/filters')
+      .then((res) => {
+        const cities = (res.data?.data?.cities || []).map((c) => c.name);
+        if (cities.length > 0) setKnownCities(cities);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     api
       .get('/emergency/contacts')
       .then((res) => {
         const list = res.data?.data?.contacts;
-        if (Array.isArray(list) && list.length > 0) setHelplines(list);
+        // Only lines confirmed as WhatsApp numbers are listed here.
+        const whatsappLines = Array.isArray(list)
+          ? list.filter((line) => line?.whatsapp === true && line?.phone)
+          : [];
+        if (whatsappLines.length > 0) setHelplines(whatsappLines);
       })
       .catch(() => {
         // Keep FALLBACK_EMERGENCY_HELPLINES
@@ -254,10 +292,10 @@ const EmergencyPage = () => {
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Urgent Header Banner */}
-      <div className="overflow-hidden relative rounded-3xl border-2 border-danger/30 bg-gradient-to-r from-danger-50 bg-ivory bg-warmth-50 p-6 shadow-soft sm:p-8">
+      <div className="overflow-hidden relative rounded-3xl border-2 border-danger/30 bg-gradient-to-r from-danger-50 via-ivory to-warmth-50 p-4 sm:p-8 shadow-soft">
         {/* photo */}
         <img
-          src={IMAGES.HOSPITAL}
+          src={IMAGES.VET_HOSPITAL_ALT}
           alt=""
           aria-hidden="true"
           draggable="false"
@@ -281,15 +319,13 @@ const EmergencyPage = () => {
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            <a href="tel:1122">
-              <Button
-                variant="danger"
-                size="lg"
-                leftIcon={<Phone className="h-4 w-4" />}
-              >
-                Call Rescue 1122
-              </Button>
-            </a>
+            <PhoneNumberButton
+              phone="1122"
+              label="Call Rescue 1122"
+              variant="danger"
+              size="lg"
+              showWhatsApp={false}
+            />
             <Link to="/rescue">
               <Button variant="outline" size="lg">
                 Report Stray Rescue
@@ -299,7 +335,7 @@ const EmergencyPage = () => {
         </div>
 
         {/* Disclaimer */}
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-accent-500/60 bg-accent-50 p-3.5 text-xs text-ink-900 dark:bg-accent-700/20">
+        <div className="relative z-10 mt-5 flex items-start gap-3 rounded-2xl border border-accent-500/60 bg-accent-50 p-3.5 text-xs leading-relaxed text-ink-900 shadow-soft-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
           <p>
             <strong>Medical Disclaimer:</strong> This emergency page provides
@@ -342,8 +378,8 @@ const EmergencyPage = () => {
               wrapperClassName="w-40"
               options={[
                 { value: 'all', label: 'All Cities' },
-                ...KNOWN_CITIES.map((c) => ({ value: c, label: c })),
-                ...(cityFallback !== 'all' && !KNOWN_CITIES.includes(cityFallback)
+                ...knownCities.map((c) => ({ value: c, label: c })),
+                ...(cityFallback !== 'all' && !knownCities.includes(cityFallback)
                   ? [{ value: cityFallback, label: cityFallback }]
                   : []),
               ]}
@@ -391,6 +427,35 @@ const EmergencyPage = () => {
             ))}
           </div>
         )}
+
+        {/* Emergency map: every 24/7 clinic, with English / Urdu labels */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="font-display text-xl font-bold text-ink-900">
+                Emergency Clinics Map
+              </h3>
+              <p className="text-xs text-ink-700">
+                {cityFallback === 'all'
+                  ? 'Red pins are 24/7 emergency clinics.'
+                  : `All vets in ${cityFallback}: red pins are open 24/7, green pins are regular clinics.`}
+              </p>
+            </div>
+            <Badge variant="subtle" size="sm">
+              {mapClinics.length} on map
+            </Badge>
+          </div>
+          <ClinicMap
+            clinics={mapClinics}
+            userLocation={userLocation}
+            center={PAKISTAN_CENTER}
+            zoom={PAKISTAN_ZOOM}
+            fitToClinics
+            focusKey={`${cityFallback}|${mapClinics.map((c) => c._id).join(',')}`}
+            fitIncludesUser={cityFallback === 'all'}
+            heightClass="h-[380px] lg:h-[460px]"
+          />
+        </div>
       </section>
 
       {/* Emergency Helplines + Pet Medical Summary */}
@@ -399,19 +464,24 @@ const EmergencyPage = () => {
         <Card className="lg:col-span-5">
           <CardHeader>
             <div>
-              <Badge variant="brand" size="sm" className="mb-1.5">
-                Quick-Dial Directory
+              <Badge variant="success" size="sm" className="mb-1.5">
+                On WhatsApp
               </Badge>
               <h2 className="font-display text-xl font-bold text-ink-900">
                 National &amp; Local Emergency Numbers
               </h2>
+              <p className="mt-1 text-xs text-ink-500">
+                Only numbers each organisation lists as WhatsApp lines. Send your
+                location and a photo of the animal. For a life-threatening
+                emergency, call Rescue 1122.
+              </p>
             </div>
           </CardHeader>
           <CardBody className="space-y-3">
             {helplines.map((line) => (
               <div
                 key={line.name}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-ink-700/10 bg-surface-2/50 p-3.5"
+                className="flex flex-col gap-3 rounded-2xl border border-ink-700/10 bg-surface-2/50 p-3.5 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -427,13 +497,12 @@ const EmergencyPage = () => {
                     Hours: {line.availability}
                   </p>
                 </div>
-                <a
-                  href={`tel:${line.phone}`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl text-brand-500 px-3 py-2 text-xs font-extrabold bg-ivory shadow-soft-sm hover:bg-brand-700"
-                >
-                  <Phone className="h-3.5 w-3.5" />
-                  {line.phone}
-                </a>
+                <PhoneNumberButton
+                  phone={line.phone}
+                  className="shrink-0"
+                  showWhatsApp
+                  whatsappMessage="Hello, I need help with an animal emergency. I will share my location and a photo. (PawConnect)"
+                />
               </div>
             ))}
           </CardBody>
@@ -441,27 +510,28 @@ const EmergencyPage = () => {
 
         {/* Pet Medical Summary Card */}
         <Card variant="subtle" className="lg:col-span-7">
-          <CardHeader>
-            <div className="flex-1">
+          <div className="flex flex-col gap-3 px-4 pt-5 sm:px-6 sm:pt-6 2xl:flex-row 2xl:items-end 2xl:justify-between">
+            <div className="min-w-0">
               <Badge variant="success" size="sm" className="mb-1.5">
                 ER Ready Card
               </Badge>
-              <h2 className="font-display text-xl font-bold text-ink-900">
+              <h2 className="font-display text-lg font-bold leading-tight text-ink-900 sm:text-xl">
                 Pet Emergency Medical Summary
               </h2>
             </div>
             {pets.length > 0 && (
               <Select
+                aria-label="Choose pet"
                 value={selectedPetId}
                 onChange={(e) => setSelectedPetId(e.target.value)}
-                wrapperClassName="w-52"
+                wrapperClassName="w-full sm:max-w-xs 2xl:w-56 2xl:shrink-0"
                 options={pets.map((p) => ({
                   value: p._id,
                   label: `${p.name} (${p.species})`,
                 }))}
               />
             )}
-          </CardHeader>
+          </div>
 
           <CardBody className="space-y-4">
             {!isAuthenticated ? (
@@ -485,10 +555,10 @@ const EmergencyPage = () => {
                 </Link>
               </div>
             ) : (
-              <div className="space-y-4 rounded-2xl border border-ink-700/12 bg-ivory p-5">
+              <div className="space-y-4 rounded-2xl border border-ink-700/10 bg-ivory p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700/10 pb-3">
-                  <div>
-                    <h3 className="font-display text-2xl font-bold text-ink-900">
+                  <div className="min-w-0">
+                    <h3 className="break-words font-display text-2xl font-bold text-ink-900">
                       {selectedPet.name}
                     </h3>
                     <p className="text-xs font-bold capitalize text-ink-700">
@@ -537,9 +607,23 @@ const EmergencyPage = () => {
                     <p className="mt-1 font-bold text-ink-900">
                       {selectedPet.ownerContact?.name || 'Not set'}
                     </p>
-                    <p className="text-ink-700">
-                      {selectedPet.ownerContact?.phone || 'No phone'}
-                    </p>
+                    {selectedPet.ownerContact?.phone ? (
+                      <PhoneNumberButton
+                        className="mt-1.5"
+                        phone={selectedPet.ownerContact.phone}
+                        whatsappMessage={`Hi, this is about ${selectedPet.name} (PawConnect emergency card).`}
+                      />
+                    ) : (
+                      <p className="mt-1 text-ink-700">No phone saved</p>
+                    )}
+                    {selectedPet.ownerContact?.email && (
+                      <ContactActions
+                        className="mt-1.5"
+                        size="sm"
+                        email={selectedPet.ownerContact.email}
+                        emailSubject={`${selectedPet.name} – emergency`}
+                      />
+                    )}
                   </div>
                   <div className="rounded-xl border border-danger/20 bg-danger-50/40 p-3">
                     <p className="font-extrabold text-danger">
@@ -550,9 +634,16 @@ const EmergencyPage = () => {
                       {selectedPet.emergencyContact?.relation &&
                         `(${selectedPet.emergencyContact.relation})`}
                     </p>
-                    <p className="font-bold text-danger">
-                      {selectedPet.emergencyContact?.phone || 'No phone'}
-                    </p>
+                    {selectedPet.emergencyContact?.phone ? (
+                      <PhoneNumberButton
+                        className="mt-1.5"
+                        variant="danger"
+                        phone={selectedPet.emergencyContact.phone}
+                        whatsappMessage={`Urgent: this is about ${selectedPet.name}. Please call me back. (PawConnect)`}
+                      />
+                    ) : (
+                      <p className="mt-1 font-bold text-danger">No phone saved</p>
+                    )}
                   </div>
                 </div>
 

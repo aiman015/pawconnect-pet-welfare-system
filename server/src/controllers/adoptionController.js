@@ -84,7 +84,15 @@ export const getAdoptablePets = asyncHandler(async (req, res) => {
     filter.adoptionFee = { $lte: Number(maxFee) };
   }
   if (listingType && listingType !== 'all') {
-    if (listingType === 'adoption') {
+    // Exact choices from the Adoption page: each shows only that kind of listing.
+    if (listingType === 'adoption-only') {
+      filter.listingType = 'adoption';
+    } else if (listingType === 'foster-only') {
+      filter.listingType = 'foster';
+    } else if (listingType === 'both') {
+      filter.listingType = 'both';
+    // Older values: "can be adopted" / "can be fostered" (includes "both").
+    } else if (listingType === 'adoption') {
       filter.listingType = { $in: ['adoption', 'both'] };
     } else if (listingType === 'foster') {
       filter.listingType = { $in: ['foster', 'both'] };

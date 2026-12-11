@@ -5,6 +5,7 @@ import {
   createClinic,
   deleteClinic,
   getClinicById,
+  getClinicFilterOptions,
   getClinics,
   getMyClinics,
   updateClinic,
@@ -13,12 +14,14 @@ import protect from '../middleware/auth.js';
 import { authorizeRoles } from '../middleware/role.js';
 import validate from '../middleware/validate.js';
 import validateObjectId from '../middleware/validateObjectId.js';
+import { emailRule, phoneRule, urlRule } from '../utils/validators.js';
 
 const router = Router();
 
 router.param('id', validateObjectId('id'));
 
 router.get('/', getClinics);
+router.get('/filters', getClinicFilterOptions);
 router.get('/my', protect, authorizeRoles('vet', 'admin'), getMyClinics);
 router.get('/:id', getClinicById);
 
@@ -30,7 +33,9 @@ router.post(
     body('name').trim().notEmpty().withMessage('Clinic name is required.'),
     body('address').trim().notEmpty().withMessage('Address is required.'),
     body('city').trim().notEmpty().withMessage('City is required.'),
-    body('phone').trim().notEmpty().withMessage('Phone number is required.'),
+    phoneRule('phone', { required: true }),
+    emailRule('email'),
+    urlRule('website'),
     body('location.coordinates')
       .isArray({ min: 2, max: 2 })
       .withMessage('Coordinates [lng, lat] are required.'),
@@ -43,6 +48,12 @@ router.put(
   '/:id',
   protect,
   authorizeRoles('vet', 'admin'),
+  [
+    phoneRule('phone'),
+    emailRule('email'),
+    urlRule('website'),
+  ],
+  validate,
   updateClinic
 );
 

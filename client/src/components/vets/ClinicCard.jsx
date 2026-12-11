@@ -1,25 +1,88 @@
 import { Link } from 'react-router-dom';
-import { ExternalLink, MapPin, Phone } from 'lucide-react';
-import SafeImage from '../common/SafeImage';
+import {
+  Clock,
+  ExternalLink,
+  Globe,
+  MapPin,
+  Navigation,
+  Phone,
+} from 'lucide-react';
+import ClinicPhoto from './ClinicPhoto';
 import { Badge, Button, Card, StarRating } from '../ui';
-import { IMAGES } from '../../constants/images';
+import {
+  getClinicContactLink,
+  getClinicDirectionsUrl,
+  getClinicInitials,
+  getClinicTelHref,
+  hasListedHours,
+} from '../../utils/clinicContact';
+import { cn } from '../../utils/cn';
 
 /**
  * NFR-MNT-01: one reusable clinic card, used on the Vet Finder page and the
  * Emergency page, so clinics look the same everywhere (EIR-UI-02).
  *
- * variant="finder"    full card: photo, status badges, rating, services, Book button
- * variant="emergency" compact card: 24/7 badge, address, Call Now and Directions
+ * variant="finder"    full card: photo or initials, status, rating, services,
+ *                     Book, Call and On-Call / Contact buttons
+ * variant="emergency" compact card: 24/7 badge, address, Call, Contact and
+ *                     Directions
+ *
+ * The Contact / On-Call button opens the clinic's own website, or its public
+ * contact/booking page, or this clinic on Google Maps (phone + hours), always
+ * in a new tab.
  */
-const ClinicCard = ({ clinic, variant = 'finder', onBook }) => {
+
+// Shown instead of a photo, so no two clinics share the same stock picture.
+const ClinicBadge = ({ clinic, className }) => (
+  <div
+    aria-hidden="true"
+    className={cn(
+      'flex flex-col items-center justify-center rounded-xl bg-gradient-to-br from-[#0E2F27] via-[#14463A] to-[#1F6F5C] text-white',
+      className
+    )}
+  >
+    <span className="font-display text-3xl font-bold leading-none tracking-wide">
+      {getClinicInitials(clinic.name)}
+    </span>
+    <span className="mt-2 max-w-[90%] truncate rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+      {clinic.city}
+    </span>
+  </div>
+);
+
+const ContactButton = ({ clinic, size = 'sm', fullWidth = false, compactLabel = false }) => {
+  const contact = getClinicContactLink(clinic);
+  if (!contact) return null;
+  const Icon = contact.kind === 'website' ? Globe : ExternalLink;
+  return (
+    <a
+      href={contact.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={contact.description}
+      className={cn(fullWidth && 'flex-1')}
+    >
+      <Button
+        variant="outline"
+        size={size}
+        fullWidth={fullWidth}
+        leftIcon={<Icon className="h-3.5 w-3.5" />}
+      >
+        {compactLabel ? contact.shortLabel : contact.label}
+      </Button>
+    </a>
+  );
+};
+
+const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false }) => {
   if (!clinic) return null;
 
-  if (variant === 'emergency') {
-    const coords = clinic.location?.coordinates || [73.0551, 33.7215];
-    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${coords[1]},${coords[0]}`;
+  const tel = getClinicTelHref(clinic);
+  const listedHours = hasListedHours(clinic);
 
+  if (variant === 'emergency') {
     return (
-      <Card padding="p-5" className="border-danger/20">
+      <Card padding="p-5" className="flex h-full flex-col border-danger/20">
         <div className="flex items-start justify-between gap-2">
           <Badge variant="danger" size="sm" dot>
             24/7 Emergency
@@ -37,23 +100,36 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook }) => {
           <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-500" />
           <span>{clinic.address}</span>
         </p>
+        {clinic.phone && (
+          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-ink-900">
+            <Phone className="h-3.5 w-3.5 shrink-0 text-danger" />
+            {clinic.phone}
+          </p>
+        )}
 
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-ink-700/10 pt-3">
-          <a href={`tel:${clinic.phone}`} className="flex-1">
-            <Button
-              variant="danger"
-              size="sm"
-              fullWidth
-              leftIcon={<Phone className="h-3.5 w-3.5" />}
-            >
-              Call Now
-            </Button>
-          </a>
-          <a href={mapsUrl} target="_blank" rel="noreferrer">
+        <div className="mt-auto flex flex-wrap gap-2 border-t border-ink-700/10 pt-3">
+          {tel && (
+            <a href={tel} className="flex-1">
+              <Button
+                variant="danger"
+                size="sm"
+                fullWidth
+                leftIcon={<Phone className="h-3.5 w-3.5" />}
+              >
+                Call Now
+              </Button>
+            </a>
+          )}
+          <ContactButton clinic={clinic} fullWidth={!tel} compactLabel />
+          <a
+            href={getClinicDirectionsUrl(clinic)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               variant="outline"
               size="sm"
-              rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+              leftIcon={<Navigation className="h-3.5 w-3.5" />}
             >
               Directions
             </Button>
@@ -63,16 +139,18 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook }) => {
     );
   }
 
-  const doctorCount = clinic.doctors?.length || 1;
+  const doctorCount = clinic.doctors?.length || 0;
+  const reviews = Number(clinic.numReviews || 0);
 
   return (
     <Card hoverable padding="p-4" className="overflow-hidden">
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link to={`/vets/${clinic._id}`} className="shrink-0 sm:w-32">
-          <SafeImage
-            src={clinic.images?.[0] || IMAGES.VET_CLINIC}
-            alt={clinic.name}
-            className="h-32 w-full rounded-xl object-cover"
+          <ClinicPhoto
+            clinic={clinic}
+            loading={priority ? 'eager' : 'lazy'}
+            className="h-40 w-full rounded-xl sm:h-32"
+            fallback={<ClinicBadge clinic={clinic} className="h-40 w-full sm:h-32" />}
           />
         </Link>
 
@@ -84,9 +162,15 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook }) => {
                   24/7 ER
                 </Badge>
               )}
-              <Badge variant={clinic.isOpenNow ? 'done' : 'default'} size="sm">
-                {clinic.isOpenNow ? 'Open Now' : 'Closed'}
-              </Badge>
+              {listedHours ? (
+                <Badge variant={clinic.isOpenNow ? 'done' : 'default'} size="sm">
+                  {clinic.isOpenNow ? 'Open Now' : 'Closed'}
+                </Badge>
+              ) : (
+                <Badge variant="default" size="sm">
+                  <Clock className="h-3 w-3" /> Call for hours
+                </Badge>
+              )}
               {clinic.homeVisit && (
                 <Badge variant="sky" size="sm">
                   Home Visit
@@ -107,26 +191,34 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook }) => {
             </p>
 
             <div className="mt-2 flex flex-wrap items-center gap-3">
-              <StarRating value={clinic.rating || 0} readOnly size="sm" showValue />
-              <span className="text-[11px] font-bold text-ink-700">
-                {doctorCount} doctor{doctorCount === 1 ? '' : 's'}
-              </span>
+              {reviews > 0 ? (
+                <StarRating value={clinic.rating || 0} readOnly size="sm" showValue />
+              ) : (
+                <span className="text-[11px] font-bold text-ink-700">No reviews yet</span>
+              )}
+              {doctorCount > 0 && (
+                <span className="text-[11px] font-bold text-ink-700">
+                  {doctorCount} doctor{doctorCount === 1 ? '' : 's'} listed
+                </span>
+              )}
             </div>
 
-            <div className="mt-2.5 flex flex-wrap gap-1">
-              {(clinic.services || []).slice(0, 4).map((s) => (
-                <span
-                  key={s}
-                  className="rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] font-bold capitalize text-ink-900"
-                >
-                  {s.replace('-', ' ')}
-                </span>
-              ))}
-            </div>
+            {(clinic.services || []).length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                {clinic.services.slice(0, 4).map((s) => (
+                  <span
+                    key={s}
+                    className="rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] font-bold capitalize text-ink-900"
+                  >
+                    {s.replace(/-/g, ' ')}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink-700/10 pt-3">
-            <Link to={`/vets/${clinic._id}`} className="flex-1">
+            <Link to={`/vets/${clinic._id}`} className="min-w-[7rem] flex-1">
               <Button variant="outline" size="sm" fullWidth>
                 View Details
               </Button>
@@ -136,13 +228,17 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook }) => {
                 Book
               </Button>
             )}
-            <a
-              href={`tel:${clinic.phone}`}
-              className="inline-flex h-9 items-center justify-center rounded-xl border border-ink-700/20 bg-surface-2/70 px-2.5 text-ink-900 hover:bg-surface-2"
-              aria-label={`Call ${clinic.name}`}
-            >
-              <Phone className="h-3.5 w-3.5" />
-            </a>
+            <ContactButton clinic={clinic} compactLabel />
+            {tel && (
+              <a
+                href={tel}
+                className="inline-flex h-9 items-center justify-center rounded-xl border border-ink-700/20 bg-surface-2/70 px-2.5 text-ink-900 hover:bg-surface-2"
+                aria-label={`Call ${clinic.name} on ${clinic.phone}`}
+                title={`Call ${clinic.phone}`}
+              >
+                <Phone className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
         </div>
       </div>

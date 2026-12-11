@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Globe,
   Home,
+  Info,
   Mail,
   MapPin,
   Phone,
@@ -18,6 +20,7 @@ import {
 import api from '../api/axios';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
+import ClinicPhoto from '../components/vets/ClinicPhoto';
 import ReportContentButton from '../components/common/ReportContentButton';
 import ClinicMap from '../components/vets/ClinicMap';
 import AppointmentModal from '../components/vets/AppointmentModal';
@@ -32,10 +35,16 @@ import {
   StarRating,
   Textarea,
 } from '../components/ui';
-import { IMAGES } from '../constants/images';
 import { useAuth } from '../hooks/useAuth';
 import { formatDate } from '../utils/formatters';
-import { getFriendlyErrorMessage } from '../utils/validators';
+import { formatTime12h, getFriendlyErrorMessage } from '../utils/validators';
+import {
+  getClinicContactLink,
+  getClinicDirectionsUrl,
+  getClinicInitials,
+  getClinicTelHref,
+  hasListedHours,
+} from '../utils/clinicContact';
 import { cn } from '../utils/cn';
 
 const DAYS_BY_INDEX = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -76,11 +85,19 @@ const ClinicDetailPage = () => {
       toast.error('Please sign in to post a clinic review.');
       return;
     }
+    if (!Number.isInteger(reviewRating) || reviewRating < 1 || reviewRating > 5) {
+      toast.error('Please choose a rating from 1 to 5 stars.');
+      return;
+    }
+    if (reviewComment.trim() && reviewComment.trim().length < 5) {
+      toast.error('Please write at least 5 characters, or leave the comment empty.');
+      return;
+    }
     setSubmittingReview(true);
     try {
       const res = await api.post(`/clinics/${id}/reviews`, {
         rating: reviewRating,
-        comment: reviewComment,
+        comment: reviewComment.trim(),
       });
       setClinic(res.data?.data?.clinic);
       setReviewComment('');
@@ -116,7 +133,10 @@ const ClinicDetailPage = () => {
   const todayLabel = DAYS_BY_INDEX[new Date().getDay()];
   const coords = clinic.location?.coordinates || [73.0551, 33.7215];
   const [lng, lat] = coords;
-  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  const directionsUrl = getClinicDirectionsUrl(clinic);
+  const contact = getClinicContactLink(clinic);
+  const tel = getClinicTelHref(clinic);
+  const listedHours = hasListedHours(clinic);
 
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
@@ -148,10 +168,25 @@ const ClinicDetailPage = () => {
       <Card variant="elevated" padding="p-0" className="overflow-hidden">
         <div className="grid md:grid-cols-12">
           <div className="md:col-span-5">
-            <SafeImage
-              src={clinic.images?.[0] || IMAGES.VET_CLINIC}
-              alt={clinic.name}
-              className="h-72 w-full object-cover md:h-full"
+            <ClinicPhoto
+              clinic={clinic}
+              loading="eager"
+              width={960}
+              className="h-56 w-full md:h-full md:min-h-[18rem]"
+              fallback={
+              <div
+                aria-hidden="true"
+                className="flex h-56 w-full flex-col items-center justify-center bg-gradient-to-br from-[#0E2F27] via-[#14463A] to-[#1F6F5C] text-white md:h-full md:min-h-[18rem]"
+              >
+                <span className="font-display text-6xl font-bold tracking-wide">
+                  {getClinicInitials(clinic.name)}
+                </span>
+                <span className="mt-3 rounded-full bg-white/15 px-3 py-1 text-xs font-bold uppercase tracking-wider">
+                  {clinic.area ? `${clinic.area} · ` : ''}
+                  {clinic.city}
+                </span>
+              </div>
+              }
             />
           </div>
           <div className="flex flex-col justify-between p-6 sm:p-8 md:col-span-7">
@@ -167,10 +202,16 @@ const ClinicDetailPage = () => {
                     <Siren className="h-3 w-3" /> 24/7 Emergency
                   </Badge>
                 )}
-                <Badge variant={clinic.isOpenNow ? 'done' : 'default'} size="sm">
-                  <Clock className="h-3 w-3" />
-                  {clinic.isOpenNow ? 'Open Now' : 'Currently Closed'}
-                </Badge>
+                {listedHours ? (
+                  <Badge variant={clinic.isOpenNow ? 'done' : 'default'} size="sm">
+                    <Clock className="h-3 w-3" />
+                    {clinic.isOpenNow ? 'Open Now' : 'Currently Closed'}
+                  </Badge>
+                ) : (
+                  <Badge variant="default" size="sm">
+                    <Clock className="h-3 w-3" /> Hours not listed – call ahead
+                  </Badge>
+                )}
                 {clinic.homeVisit && (
                   <Badge variant="sky" size="sm">
                     <Home className="h-3 w-3" /> Home Visits
@@ -183,10 +224,18 @@ const ClinicDetailPage = () => {
               </h1>
 
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <StarRating value={clinic.rating || 0} readOnly showValue />
-                <span className="text-xs font-bold text-ink-700">
-                  ({clinic.numReviews || clinic.reviews?.length || 0} reviews)
-                </span>
+                {(clinic.numReviews || clinic.reviews?.length || 0) > 0 ? (
+                  <>
+                    <StarRating value={clinic.rating || 0} readOnly showValue />
+                    <span className="text-xs font-bold text-ink-700">
+                      ({clinic.numReviews || clinic.reviews?.length} reviews)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs font-bold text-ink-700">
+                    No reviews yet – be the first to review this clinic
+                  </span>
+                )}
               </div>
 
               <div className="mt-4 space-y-2 text-sm text-ink-700">
@@ -194,12 +243,42 @@ const ClinicDetailPage = () => {
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
                   <span>{clinic.address}</span>
                 </p>
-                <p className="flex items-center gap-2 font-bold text-ink-900">
-                  <Phone className="h-4 w-4 text-brand-500" />
-                  <a href={`tel:${clinic.phone}`} className="hover:underline">
-                    {clinic.phone}
-                  </a>
-                </p>
+                {clinic.phone ? (
+                  <p className="flex items-center gap-2 font-bold text-ink-900">
+                    <Phone className="h-4 w-4 text-brand-500" />
+                    <a href={tel} className="hover:underline">
+                      {clinic.phone}
+                    </a>
+                  </p>
+                ) : (
+                  <p className="flex items-center gap-2 text-ink-700">
+                    <Phone className="h-4 w-4 text-brand-500" />
+                    <span>
+                      Phone not listed here –{' '}
+                      <a
+                        href={contact.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-brand-500 hover:underline"
+                      >
+                        find it on the {contact.kind === 'maps' ? 'Google Maps listing' : 'contact page'}
+                      </a>
+                    </span>
+                  </p>
+                )}
+                {clinic.website && (
+                  <p className="flex items-center gap-2">
+                    <Globe className="h-4 w-4 text-brand-500" />
+                    <a
+                      href={contact.kind === 'website' ? contact.href : clinic.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="break-all font-semibold text-brand-500 hover:underline"
+                    >
+                      {clinic.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                    </a>
+                  </p>
+                )}
                 {clinic.email && (
                   <p className="flex items-center gap-2">
                     <Mail className="h-4 w-4 text-brand-500" />
@@ -216,18 +295,39 @@ const ClinicDetailPage = () => {
               >
                 Request Appointment
               </Button>
-              <a href={`tel:${clinic.phone}`}>
+              {tel && (
+                <a href={tel}>
+                  <Button
+                    variant="outline"
+                    leftIcon={<Phone className="h-4 w-4" />}
+                  >
+                    Call Clinic
+                  </Button>
+                </a>
+              )}
+              <a
+                href={contact.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={contact.description}
+              >
                 <Button
                   variant="outline"
-                  leftIcon={<Phone className="h-4 w-4" />}
+                  leftIcon={
+                    contact.kind === 'website' ? (
+                      <Globe className="h-4 w-4" />
+                    ) : (
+                      <ExternalLink className="h-4 w-4" />
+                    )
+                  }
                 >
-                  Call Clinic
+                  {contact.label}
                 </Button>
               </a>
               <a
                 href={directionsUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 <Button
                   variant="ghost"
@@ -240,6 +340,17 @@ const ClinicDetailPage = () => {
           </div>
         </div>
       </Card>
+
+      {!clinic.isVerified && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-accent-500/40 bg-accent-50 p-3.5 text-xs text-ink-900">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" />
+          <p>
+            This listing comes from public sources and has not been confirmed by
+            the clinic yet. Please call or check the clinic&apos;s own page before
+            visiting. Clinic owners can manage their listing from the Vet Console.
+          </p>
+        </div>
+      )}
 
       {/* Services, Species & Timings */}
       <div className="grid gap-6 lg:grid-cols-12">
@@ -259,9 +370,14 @@ const ClinicDetailPage = () => {
                   {(clinic.services || []).map((srv) => (
                     <Badge key={srv} variant="brand" className="capitalize">
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      {srv.replace('-', ' ')}
+                      {srv.replace(/-/g, ' ')}
                     </Badge>
                   ))}
+                  {(clinic.services || []).length === 0 && (
+                    <span className="text-xs text-ink-700">
+                      Services not listed yet – contact the clinic.
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -289,17 +405,32 @@ const ClinicDetailPage = () => {
               </h2>
             </CardHeader>
             <CardBody className="grid gap-4 sm:grid-cols-2">
+              {(clinic.doctors || []).length === 0 && (
+                <p className="text-xs text-ink-700 sm:col-span-2">
+                  No doctors are listed for this clinic yet. You can still
+                  request an appointment with any available doctor.
+                </p>
+              )}
               {(clinic.doctors || []).map((doc, idx) => (
                 <div
                   key={doc._id || idx}
                   className="flex items-start gap-3 rounded-2xl border border-ink-700/10 bg-surface-2/50 p-4"
                 >
-                  <SafeImage
-                    src={doc.photo || IMAGES.VET_CLINIC}
-                    alt={doc.name}
-                    wrapperClassName="h-14 w-14 shrink-0 rounded-2xl border border-ivory shadow-soft-sm"
-                    className="h-full w-full object-cover"
-                  />
+                  {doc.photo ? (
+                    <SafeImage
+                      src={doc.photo}
+                      alt={doc.name}
+                      wrapperClassName="h-14 w-14 shrink-0 rounded-2xl border border-ivory shadow-soft-sm"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-50 font-display text-lg font-bold text-brand-500"
+                    >
+                      {getClinicInitials(doc.name.replace(/^(prof\.?\s*)?dr\.?\s*/i, ''))}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <h3 className="font-display text-base font-bold text-ink-900">
                       {doc.name}
@@ -327,17 +458,24 @@ const ClinicDetailPage = () => {
               <h2 className="font-display text-xl font-bold text-ink-900">
                 Opening Hours
               </h2>
-              <Badge variant={clinic.isOpenNow ? 'done' : 'default'} size="sm">
-                {clinic.isOpenNow ? 'Open Now' : 'Closed'}
-              </Badge>
+              {listedHours && (
+                <Badge variant={clinic.isOpenNow ? 'done' : 'default'} size="sm">
+                  {clinic.isOpenNow ? 'Open Now' : 'Closed'}
+                </Badge>
+              )}
             </CardHeader>
             <CardBody>
               {clinic.isEmergency ? (
                 <div className="rounded-2xl border border-danger/25 bg-danger-50 p-4 text-center text-sm font-bold text-danger">
                   Open 24 Hours / 7 Days for Emergency &amp; Trauma Care
                 </div>
+              ) : !listedHours ? (
+                <p className="rounded-2xl bg-surface-2/60 p-4 text-center text-xs font-semibold text-ink-700">
+                  Opening hours are not listed. Please call or check the
+                  clinic&apos;s contact page before visiting.
+                </p>
               ) : (
-                <div className="divide-y text-ink-700/10">
+                <div className="divide-y divide-ink-700/10">
                   {(clinic.timings || []).map((slot) => {
                     const isToday = slot.day === todayLabel;
                     return (
@@ -356,7 +494,9 @@ const ClinicDetailPage = () => {
                         <span>
                           {slot.isClosed
                             ? 'Closed'
-                            : `${slot.open} – ${slot.close}`}
+                            : slot.open === '00:00' && slot.close === '23:59'
+                            ? 'Open 24 hours'
+                            : `${formatTime12h(slot.open)} – ${formatTime12h(slot.close)}`}
                         </span>
                       </div>
                     );

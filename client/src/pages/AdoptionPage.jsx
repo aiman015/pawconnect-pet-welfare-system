@@ -209,9 +209,9 @@ const AdoptionPage = () => {
                 setPage(1);
               }}
               options={[
-                { value: 'all', label: 'Adoption or Foster' },
-                { value: 'adoption', label: 'Adoption Only' },
-                { value: 'foster', label: 'Foster Only' },
+                { value: 'all', label: 'All listings' },
+                { value: 'adoption', label: 'Can be adopted' },
+                { value: 'foster', label: 'Can be fostered' },
               ]}
             />
             <Select
@@ -280,20 +280,23 @@ const AdoptionPage = () => {
               />
               Good with other pets
             </label>
-            <div className="flex items-center gap-2">
-              <span>Max Fee (PKR):</span>
-              <input
-                type="number"
-                min="0"
-                placeholder="Any"
+            <label className="flex items-center gap-2">
+              <span>Price:</span>
+              <select
                 value={maxFee}
                 onChange={(e) => {
                   setMaxFee(e.target.value);
                   setPage(1);
                 }}
-                className="w-24 rounded-lg border border-ink-700/20 bg-ivory px-2.5 py-1 text-xs"
-              />
-            </div>
+                className="rounded-lg border border-ink-700/20 bg-ivory px-2.5 py-1 text-xs"
+              >
+                <option value="">Any price</option>
+                <option value="0">Free only</option>
+                <option value="2000">Up to Rs. 2,000</option>
+                <option value="5000">Up to Rs. 5,000</option>
+                <option value="10000">Up to Rs. 10,000</option>
+              </select>
+            </label>
             {isAuthenticated && (
               <div className="flex items-center gap-2 sm:ml-auto">
                 <span>Sort by:</span>
@@ -311,6 +314,12 @@ const AdoptionPage = () => {
               </div>
             )}
           </div>
+          {listingType !== 'all' && (
+            <p className="mt-2 text-[11px] font-semibold text-ink-500">
+              Pets marked &ldquo;Adopt / Foster&rdquo; can be either, so they show
+              under both choices. You pick adopt or foster when you send a request.
+            </p>
+          )}
         </Card>
       )}
 
@@ -355,7 +364,7 @@ const AdoptionPage = () => {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {pets.map((pet) => {
               const photo =
-                resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION;
+                resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER;
               const compatScore = pet.compatibilityScore;
 
               return (
@@ -404,7 +413,7 @@ const AdoptionPage = () => {
                       <div className="flex items-baseline justify-between gap-2">
                         <Link
                           to={`/adoption/${pet._id}`}
-                          className="font-display text-2xl font-bold text-ink-900 hover:bg-brand-500"
+                          className="font-display text-2xl font-bold text-ink-900 hover:text-brand-500"
                         >
                           {pet.name}
                         </Link>
@@ -421,7 +430,7 @@ const AdoptionPage = () => {
                       </p>
 
                       <p className="flex items-center gap-1 text-xs font-semibold text-ink-700">
-                        <MapPin className="h-3.5 w-3.5 bg-brand-500" />
+                        <MapPin className="h-3.5 w-3.5 text-brand-500" />
                         {pet.city} · Energy:{' '}
                         <span className="capitalize">{pet.energyLevel}</span>
                       </p>

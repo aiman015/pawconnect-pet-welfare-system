@@ -26,9 +26,56 @@
   --status-done: #1F9D69;
   --status-upcoming: #E09128;
   --status-overdue: #D64545;
+
+  /* Pale tint backgrounds and the dark text that sits on them.
+     They switch with the theme so boxes stay readable in dark mode. */
+  --tint-brand-50: 234 244 241;
+  --tint-brand-100: 207 231 223;
+  --tone-brand-700: 20 70 58;
+  --tint-accent-50: 252 246 232;
+  --tint-accent-100: 247 234 208;
+  --tone-accent-700: 166 120 39;
+  --tint-warmth-50: 254 241 237;
+  --tint-warmth-100: 252 224 216;
+  --tone-warmth-700: 189 79 50;
+  --tint-success-50: 234 248 241;
+  --tint-success-100: 209 240 224;
+  --tone-success-700: 21 114 75;
+  --tint-warning-50: 254 245 231;
+  --tint-warning-100: 252 232 200;
+  --tone-warning-700: 154 90 9;
+  --tint-danger-50: 253 240 240;
+  --tint-danger-100: 250 216 216;
+  --tone-danger-700: 166 43 43;
+  --tint-info-50: 238 245 254;
+  --tint-info-100: 215 231 252;
+  --tone-info-700: 29 89 176;
 }
 
 .dark {
+
+  /* Dark-mode tints: deep coloured panels with light text. */
+  --tint-brand-50: 21 44 37;
+  --tint-brand-100: 22 52 43;
+  --tone-brand-700: 134 211 188;
+  --tint-accent-50: 52 55 38;
+  --tint-accent-100: 73 71 46;
+  --tone-accent-700: 237 203 134;
+  --tint-warmth-50: 54 48 39;
+  --tint-warmth-100: 76 59 47;
+  --tone-warmth-700: 246 174 151;
+  --tint-success-50: 21 51 39;
+  --tint-success-100: 22 64 47;
+  --tone-success-700: 107 214 166;
+  --tint-warning-50: 52 49 28;
+  --tint-warning-100: 72 61 30;
+  --tone-warning-700: 243 190 112;
+  --tint-danger-50: 50 37 33;
+  --tint-danger-100: 70 41 37;
+  --tone-danger-700: 244 163 163;
+  --tint-info-50: 23 47 60;
+  --tint-info-100: 26 56 81;
+  --tone-info-700: 151 190 246;
   --bg-ivory: 12 20 17;
   --bg-surface: 19 31 26;
   --bg-surface-2: 26 42 36;
@@ -158,6 +205,20 @@
 /* Dark mode map tile & Leaflet popup compatibility */
 .dark .leaflet-tile-pane {
   filter: brightness(0.86) contrast(1.06) saturate(0.88);
+}
+
+/* Closes the hairline gaps Chrome leaves between map tiles when Windows
+   display scaling is above 100%. Each layer blends only its own tiles. */
+.pc-tile-layer {
+  isolation: isolate;
+}
+.pc-tile-layer img.leaflet-tile {
+  mix-blend-mode: plus-lighter;
+}
+
+/* Tiles that are already dark need no extra dimming */
+.dark .map-dark-tiles .leaflet-tile-pane {
+  filter: none;
 }
 
 .dark .leaflet-popup-content-wrapper,

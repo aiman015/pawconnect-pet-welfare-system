@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { AnimatePresence } from 'framer-motion';
@@ -11,6 +11,7 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react';
+import { cn } from '../utils/cn';
 import api from '../api/axios';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
@@ -27,6 +28,7 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  Modal,
   ProgressBar,
   Select,
   SkeletonCard,
@@ -35,7 +37,60 @@ import {
 import { IMAGES } from '../constants/images';
 import { useNotifications } from '../context/NotificationContext';
 import { resolveMediaUrl } from '../utils/media';
-import { getFriendlyErrorMessage } from '../utils/validators';
+import { formatTime12h, getFriendlyErrorMessage } from '../utils/validators';
+
+// dueDate (stored as a date) + "HH:mm" -> local Date
+const taskMoment = (task) => {
+  const base = new Date(task.dueDate);
+  if (Number.isNaN(base.getTime())) return null;
+  const [hh, mm] = String(task.time || '09:00').split(':').map(Number);
+  return new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate(),
+    Number.isFinite(hh) ? hh : 9,
+    Number.isFinite(mm) ? mm : 0
+  );
+};
+
+// The server marks tasks overdue when the list loads; this also moves a
+// task to Overdue while the page stays open and its time passes.
+const effectiveStatus = (task, now) => {
+  if (task.status === 'completed') return 'completed';
+  if (task.status === 'overdue') return 'overdue';
+  const when = taskMoment(task);
+  return when && when.getTime() < now ? 'overdue' : 'pending';
+};
+
+const TASK_SECTIONS = [
+  {
+    key: 'completed',
+    title: 'Done',
+    hint: 'Completed tasks',
+    icon: CheckCircle2,
+    headerClass: 'border-success/40 bg-success-50 text-success-700',
+    countClass: 'bg-success-700 text-white',
+    empty: 'No completed tasks in this view yet.',
+  },
+  {
+    key: 'pending',
+    title: 'Upcoming',
+    hint: 'Scheduled for later',
+    icon: Clock,
+    headerClass: 'border-accent-500/50 bg-accent-50 text-accent-700',
+    countClass: 'bg-accent-500 text-ink-900',
+    empty: 'Nothing scheduled. Add a task to plan ahead.',
+  },
+  {
+    key: 'overdue',
+    title: 'Overdue',
+    hint: 'Time passed, not done',
+    icon: AlertTriangle,
+    headerClass: 'border-danger/40 bg-danger-50 text-danger',
+    countClass: 'bg-danger text-white',
+    empty: 'No overdue tasks. Great job!',
+  },
+];
 
 const CarePlannerPage = () => {
   const navigate = useNavigate();
@@ -56,7 +111,8 @@ const CarePlannerPage = () => {
 
   const [petFilter, setPetFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  // Which summary card's "View details" pop-up is open: completed | pending | overdue
+  const [detailSection, setDetailSection] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -66,6 +122,7 @@ const CarePlannerPage = () => {
   const [editingTask, setEditingTask] = useState(null);
   const [deletingTask, setDeletingTask] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   const loadPlannerData = useCallback(async () => {
     setErrorMsg('');
@@ -76,7 +133,6 @@ const CarePlannerPage = () => {
       const taskParams = {};
       if (petFilter !== 'all') taskParams.pet = petFilter;
       if (categoryFilter !== 'all') taskParams.category = categoryFilter;
-      if (statusFilter !== 'all') taskParams.status = statusFilter;
       if (selectedDate) taskParams.date = selectedDate;
 
       const calParams = { month, year };
@@ -97,11 +153,40 @@ const CarePlannerPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentMonth, petFilter, categoryFilter, statusFilter, selectedDate]);
+  }, [currentMonth, petFilter, categoryFilter, selectedDate]);
 
   useEffect(() => {
     loadPlannerData();
   }, [loadPlannerData]);
+
+  // Re-check every minute so tasks move from Upcoming to Overdue on time.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      const crossed = tasks.some(
+        (t) => t.status === 'pending' && (taskMoment(t)?.getTime() ?? Infinity) < current
+      );
+      if (crossed) loadPlannerData();
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [tasks, loadPlannerData]);
+
+  const groupedTasks = useMemo(() => {
+    const groups = { completed: [], pending: [], overdue: [] };
+    tasks.forEach((task) => {
+      const displayStatus = effectiveStatus(task, now);
+      groups[displayStatus].push({ ...task, displayStatus });
+    });
+    const byTime = (a, b) => (taskMoment(a)?.getTime() || 0) - (taskMoment(b)?.getTime() || 0);
+    groups.pending.sort(byTime);
+    groups.overdue.sort(byTime);
+    // most recently due first, so today's finished tasks stay on top
+    groups.completed.sort((a, b) => byTime(b, a));
+    return groups;
+  }, [tasks, now]);
+
+  const openSection = TASK_SECTIONS.find((section) => section.key === detailSection);
 
   // Optimistic complete with rollback on error
   const handleToggleComplete = async (task) => {
@@ -235,7 +320,7 @@ const CarePlannerPage = () => {
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
-        image={IMAGES.CAT_WHITE}
+        image={IMAGES.CARE_COLLAGE}
         imagePos="50% 55%"
         badge="Daily Routines & Reminders"
         badgeVariant="success"
@@ -299,7 +384,7 @@ const CarePlannerPage = () => {
                     className="h-full w-full object-cover"
                   />
                   <div className="min-w-0">
-                    <p className="truncate font-display text-lg font-bold text-ink-900 hover:bg-brand-500">
+                    <p className="truncate font-display text-lg font-bold text-ink-900 hover:text-brand-500">
                       {pet.name}
                     </p>
                     <p className="text-xs font-semibold capitalize text-ink-700">
@@ -336,10 +421,9 @@ const CarePlannerPage = () => {
         </div>
       </div>
 
-      {/* Main Calendar + Checklist Grid */}
+      {/* Calendar (left) + Done / Upcoming / Overdue summary (right) */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Monthly Calendar */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <CareCalendar
             currentMonth={currentMonth}
             onMonthChange={setCurrentMonth}
@@ -349,10 +433,9 @@ const CarePlannerPage = () => {
           />
         </div>
 
-        {/* Checklist & Filters */}
-        <div className="space-y-4 lg:col-span-7">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
           <Card padding="p-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Select
                 value={petFilter}
                 onChange={(e) => setPetFilter(e.target.value)}
@@ -367,16 +450,6 @@ const CarePlannerPage = () => {
                 options={[
                   { value: 'all', label: 'All Categories' },
                   ...TASK_CATEGORY_OPTIONS,
-                ]}
-              />
-              <Select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                options={[
-                  { value: 'all', label: 'All Statuses' },
-                  { value: 'pending', label: 'Pending / Upcoming' },
-                  { value: 'overdue', label: 'Overdue' },
-                  { value: 'completed', label: 'Completed' },
                 ]}
               />
             </div>
@@ -409,25 +482,144 @@ const CarePlannerPage = () => {
               }}
             />
           ) : (
-            <div className="space-y-3">
-              <AnimatePresence>
-                {tasks.map((task) => (
+            <div className="grid flex-1 gap-4 sm:grid-cols-3">
+              {TASK_SECTIONS.map((section) => {
+                const Icon = section.icon;
+                const list = groupedTasks[section.key];
+                const preview = list.slice(0, 3);
+                return (
+                  <section
+                    key={section.key}
+                    aria-labelledby={`care-section-${section.key}`}
+                    className="flex min-w-0 flex-col rounded-2xl border border-ink-700/10 bg-surface p-4 shadow-soft-sm"
+                  >
+                    <header
+                      className={cn(
+                        'flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5',
+                        section.headerClass
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <h3
+                          id={`care-section-${section.key}`}
+                          className="truncate font-display text-base font-bold leading-tight"
+                        >
+                          {section.title}
+                        </h3>
+                      </div>
+                      <span
+                        className={cn(
+                          'inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-full px-2 text-sm font-extrabold',
+                          section.countClass
+                        )}
+                      >
+                        {list.length}
+                      </span>
+                    </header>
+                    <p className="mt-2 text-[11px] font-semibold text-ink-700">
+                      {section.hint}
+                    </p>
+
+                    {/* Short preview: names only, so the three cards stay the same size */}
+                    <ul className="mt-3 flex-1 space-y-2">
+                      {preview.length === 0 ? (
+                        <li className="rounded-xl border border-dashed border-ink-700/15 px-3 py-4 text-center text-xs text-ink-700">
+                          {section.empty}
+                        </li>
+                      ) : (
+                        preview.map((task) => (
+                          <li
+                            key={task._id}
+                            className="rounded-xl bg-surface-2/60 px-3 py-2"
+                          >
+                            <p
+                              className={cn(
+                                'truncate text-xs font-extrabold',
+                                section.key === 'completed'
+                                  ? 'text-ink-700 line-through'
+                                  : section.key === 'overdue'
+                                  ? 'text-danger'
+                                  : 'text-ink-900'
+                              )}
+                              title={task.title}
+                            >
+                              {task.title}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] font-semibold text-ink-700">
+                              {task.pet?.name ? `${task.pet.name} · ` : ''}
+                              {format(new Date(task.dueDate), 'MMM d')}
+                              {task.time ? ` · ${formatTime12h(task.time)}` : ''}
+                            </p>
+                          </li>
+                        ))
+                      )}
+                      {list.length > preview.length && (
+                        <li className="text-center text-[11px] font-bold text-ink-700">
+                          + {list.length - preview.length} more
+                        </li>
+                      )}
+                    </ul>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      fullWidth
+                      className="mt-4"
+                      disabled={list.length === 0}
+                      onClick={() => setDetailSection(section.key)}
+                    >
+                      View details
+                    </Button>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Pop-up with every task of the chosen card */}
+      <Modal
+        isOpen={Boolean(openSection)}
+        onClose={() => setDetailSection(null)}
+        size="lg"
+        title={
+          openSection
+            ? `${openSection.title} tasks (${groupedTasks[openSection.key].length})`
+            : ''
+        }
+        subtitle={openSection?.hint}
+      >
+        {openSection && (
+          <div className="space-y-3">
+            {groupedTasks[openSection.key].length === 0 ? (
+              <p className="py-6 text-center text-sm text-ink-700">
+                {openSection.empty}
+              </p>
+            ) : (
+              <AnimatePresence initial={false}>
+                {groupedTasks[openSection.key].map((task) => (
                   <TaskChecklistItem
                     key={task._id}
                     task={task}
                     onToggleComplete={handleToggleComplete}
                     onEdit={(t) => {
+                      setDetailSection(null);
                       setEditingTask(t);
                       setTaskModalOpen(true);
                     }}
-                    onDelete={setDeletingTask}
+                    onDelete={(t) => {
+                      setDetailSection(null);
+                      setDeletingTask(t);
+                    }}
                   />
                 ))}
               </AnimatePresence>
-            </div>
-          )}
-        </div>
-      </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       {/* Add / Edit Task Modal */}
       <TaskFormModal

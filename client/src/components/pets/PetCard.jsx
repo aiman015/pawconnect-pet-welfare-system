@@ -61,7 +61,7 @@ const PetCard = ({ pet, onEdit, onDelete }) => {
           <div className="min-w-0">
             <Link
               to={`/pets/${pet._id || pet.id}`}
-              className="font-display text-2xl font-bold text-ink-900 transition hover:bg-brand-500"
+              className="font-display text-2xl font-bold text-ink-900 transition hover:text-brand-500"
             >
               {pet.name}
             </Link>
@@ -69,7 +69,7 @@ const PetCard = ({ pet, onEdit, onDelete }) => {
               {pet.breed || 'Companion'} · {pet.age || 'Age unset'}
             </p>
             <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-surface-2/80 px-2.5 py-1 text-xs font-bold text-ink-900">
-              <CalendarClock className="h-3.5 w-3.5 bg-brand-500" />
+              <CalendarClock className="h-3.5 w-3.5 text-brand-500" />
               <span>
                 {upcomingCount} upcoming task{upcomingCount === 1 ? '' : 's'}
               </span>

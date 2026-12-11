@@ -13,6 +13,7 @@ import {
 } from '../controllers/authController.js';
 import protect from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
+import { isValidPhone, PHONE_MESSAGE } from '../utils/validators.js';
 import upload from '../middleware/upload.js';
 
 const router = Router();
@@ -65,7 +66,10 @@ router.post(
       .optional({ values: 'falsy' })
       .trim()
       .isLength({ max: 25 })
-      .withMessage('Phone number cannot exceed 25 characters.'),
+      .withMessage('Phone number cannot exceed 25 characters.')
+      .bail()
+      .custom((value) => isValidPhone(value))
+      .withMessage(PHONE_MESSAGE),
     body('city')
       .optional({ values: 'falsy' })
       .trim()
@@ -112,10 +116,13 @@ router.put(
       .isLength({ min: 2, max: 80 })
       .withMessage('Name must be between 2 and 80 characters.'),
     body('phone')
-      .optional()
+      .optional({ values: 'falsy' })
       .trim()
       .isLength({ max: 25 })
-      .withMessage('Phone number cannot exceed 25 characters.'),
+      .withMessage('Phone number cannot exceed 25 characters.')
+      .bail()
+      .custom((value) => isValidPhone(value))
+      .withMessage(PHONE_MESSAGE),
     body('city')
       .optional()
       .trim()
