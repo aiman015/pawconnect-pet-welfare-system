@@ -14,6 +14,7 @@ import protect, { optionalAuth } from '../middleware/auth.js';
 import upload from '../middleware/upload.js';
 import validate from '../middleware/validate.js';
 import validateObjectId from '../middleware/validateObjectId.js';
+import { jsonContactRule, notFutureDateTimeRule } from '../utils/validators.js';
 
 const router = Router();
 
@@ -33,6 +34,8 @@ router.post(
     body('color').trim().notEmpty().isLength({ max: 60 }).withMessage('Color is required.'),
     body('description').optional().isLength({ max: 1200 }),
     body('petName').optional().isLength({ max: 60 }),
+    notFutureDateTimeRule('dateTime', 'Date & time'),
+    jsonContactRule('contact'),
   ],
   validate,
   createLostFoundPost

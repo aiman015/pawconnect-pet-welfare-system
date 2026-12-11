@@ -22,7 +22,7 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET || 'pawconnect_dev_fallback_secret',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
   rateLimitWindowMs: parsePositiveInt(process.env.RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
-  rateLimitMax: parsePositiveInt(process.env.RATE_LIMIT_MAX, 200),
+  rateLimitMax: parsePositiveInt(process.env.RATE_LIMIT_MAX, 1000),
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     apiKey: process.env.CLOUDINARY_API_KEY || '',

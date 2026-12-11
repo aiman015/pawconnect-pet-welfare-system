@@ -20,6 +20,7 @@ import { authorizeRoles } from '../middleware/role.js';
 import upload from '../middleware/upload.js';
 import validate from '../middleware/validate.js';
 import validateObjectId from '../middleware/validateObjectId.js';
+import { jsonContactRule, notFutureDateTimeRule } from '../utils/validators.js';
 
 const router = Router();
 
@@ -52,6 +53,8 @@ router.post(
       .optional()
       .isIn(RESCUE_URGENCIES)
       .withMessage('Invalid urgency level.'),
+    notFutureDateTimeRule('dateTime', 'Date & time spotted'),
+    jsonContactRule('reporterContact'),
   ],
   validate,
   createRescueCase

@@ -245,7 +245,7 @@ export const buildRescuesSeed = ({ ownerUser, rescuerUser, clinicDoc }) => [
     animalType: 'cat',
     estimatedAge: '1 year',
     gender: 'unknown',
-    photos: [IMG_CAT],
+    photos: ['/images/cats-roof.jpg'],
     location: {
       type: 'Point',
       coordinates: [74.349, 31.511],
