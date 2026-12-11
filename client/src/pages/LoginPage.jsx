@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import AuthLayout from '../components/layout/AuthLayout';
 import { Button, Input } from '../components/ui';
-import { IMAGES } from '../constants/images';
 import { useAuth } from '../hooks/useAuth';
 import {
   applyServerErrors,
@@ -87,7 +86,6 @@ const LoginPage = () => {
     <AuthLayout
       title="Welcome Back"
       subtitle="Sign in to check your pets, reminders, rescues, and messages."
-      image={IMAGES.HERO_DOG}
       tagline="Every pet deserves timely care, love, and a safety net."
     >
       {serverBanner && (
@@ -194,7 +192,7 @@ const LoginPage = () => {
           to="/register"
           className="font-extrabold text-brand-500 hover:underline"
         >
-          Create a free account
+          Create an account
         </Link>
       </p>
     </AuthLayout>
