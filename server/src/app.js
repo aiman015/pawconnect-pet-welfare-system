@@ -59,9 +59,12 @@ app.use(xssSanitizer);
 app.use(hpp());
 
 // API rate limiting
+// Not applied while developing locally: one page with maps, filters and
+// notifications sends many small requests, and testing would hit the limit.
 const apiLimiter = rateLimit({
   windowMs: env.rateLimitWindowMs,
   max: env.rateLimitMax,
+  skip: () => env.isDev,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

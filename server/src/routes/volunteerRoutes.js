@@ -17,6 +17,7 @@ import { protect, optionalAuth } from '../middleware/auth.js';
 import { authorizeRoles } from '../middleware/role.js';
 import { validate } from '../middleware/validate.js';
 import validateObjectId from '../middleware/validateObjectId.js';
+import { futureDateRule } from '../utils/validators.js';
 
 const router = Router();
 
@@ -41,6 +42,11 @@ const createOpportunityValidation = [
     .notEmpty()
     .withMessage('City is required'),
   body('date').isISO8601().withMessage('Valid event date is required'),
+  futureDateRule('date', 'Event date'),
+  body('estimatedHours')
+    .optional()
+    .isFloat({ min: 0.5, max: 48 })
+    .withMessage('Estimated hours must be between 0.5 and 48'),
   body('requiredVolunteers')
     .optional()
     .isInt({ min: 1, max: 100 })

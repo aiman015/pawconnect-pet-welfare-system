@@ -15,6 +15,7 @@ import { authorizeRoles } from '../middleware/role.js';
 import { validate } from '../middleware/validate.js';
 import validateObjectId from '../middleware/validateObjectId.js';
 import { upload } from '../middleware/upload.js';
+import { futureDateRule } from '../utils/validators.js';
 
 const router = Router();
 
@@ -44,8 +45,9 @@ const createCampaignValidation = [
     .isIn(CAMPAIGN_CATEGORIES)
     .withMessage('Valid donation category is required'),
   body('targetAmount')
-    .isFloat({ min: 100 })
-    .withMessage('Target amount must be at least 100'),
+    .isFloat({ min: 100, max: 10000000 })
+    .withMessage('Target amount must be between 100 and 10,000,000'),
+  futureDateRule('deadline', 'Deadline'),
 ];
 
 const donationValidation = [
