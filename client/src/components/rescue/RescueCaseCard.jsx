@@ -31,7 +31,7 @@ const RescueCaseCard = ({
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
   const photos =
-    rescue.photos?.length > 0 ? rescue.photos : [IMAGES.RESCUE];
+    rescue.photos?.length > 0 ? rescue.photos : [IMAGES.PLACEHOLDER];
   const pinColorKey = getPinColor(rescue);
   const pinMeta = PIN_COLOR_MAP[pinColorKey] || PIN_COLOR_MAP.orange;
   const urgencyMeta =
@@ -81,12 +81,12 @@ const RescueCaseCard = ({
               <div>
                 <Link
                   to={`/rescues/${rescue._id}`}
-                  className="font-display text-xl font-bold capitalize text-ink-900 hover:bg-brand-500"
+                  className="font-display text-xl font-bold capitalize text-ink-900 hover:text-brand-500"
                 >
                   {rescue.animalType} · {rescue.condition.replace(/-/g, ' ')}
                 </Link>
                 <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-ink-700">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 bg-brand-500" />
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-500" />
                   <span className="truncate">
                     {rescue.location?.address}, {rescue.location?.city}
                   </span>
@@ -118,7 +118,7 @@ const RescueCaseCard = ({
               <div className="rounded-xl border border-accent-500/35 bg-accent-50/70 p-3">
                 <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-ink-900">
                   <span className="inline-flex items-center gap-1">
-                    <HeartHandshake className="h-3.5 w-3.5 bg-brand-500" />
+                    <HeartHandshake className="h-3.5 w-3.5 text-brand-500" />
                     Treatment Fund
                   </span>
                   <span>

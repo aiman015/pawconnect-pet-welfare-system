@@ -13,7 +13,21 @@ import {
   Textarea,
 } from '../ui';
 import { IMAGES } from '../../constants/images';
-import { getFriendlyErrorMessage } from '../../utils/validators';
+import {
+  applyServerErrors,
+  firstFormError,
+  getFriendlyErrorMessage,
+  meaningfulText,
+  todayInput,
+  isValidDateInput,
+} from '../../utils/validators';
+
+const oneYearFromToday = () => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 const CATEGORY_OPTIONS = [
   { value: 'emergency-rescue', label: 'Emergency Rescue' },
@@ -27,21 +41,31 @@ const CATEGORY_OPTIONS = [
 ];
 
 const campaignSchema = z.object({
-  title: z.string().trim().min(4, 'Title is required (min 4 chars)').max(120),
-  petName: z.string().trim().min(1, 'Pet name is required').max(60),
+  title: meaningfulText('Campaign title', { min: 4, max: 120 }),
+  petName: meaningfulText('Pet / group name', { min: 1, max: 60 }),
   category: z.string().min(1, 'Category is required'),
   targetAmount: z.coerce
-    .number({ invalid_type_error: 'Target amount is required' })
-    .min(100, 'Minimum target is Rs. 100'),
-  treatmentRequired: z
+    .number({ invalid_type_error: 'Target amount must be a number' })
+    .int('Target amount must be a whole number of rupees')
+    .min(100, 'Minimum target is Rs. 100')
+    .max(10000000, 'Maximum target is Rs. 10,000,000'),
+  treatmentRequired: meaningfulText('Treatment or supply need', { min: 4, max: 300 }),
+  story: meaningfulText('Rescue story', { min: 15, max: 2000 }),
+  deadline: z
+    .string()
+    .optional()
+    .refine((v) => !v || isValidDateInput(v), 'Please enter a valid date')
+    .refine((v) => !v || v >= todayInput(), 'Deadline cannot be in the past')
+    .refine((v) => !v || v <= oneYearFromToday(), 'Deadline must be within one year'),
+  linkedRescueCase: z.string().optional(),
+  photo: z
     .string()
     .trim()
-    .min(4, 'Describe treatment or supply need')
-    .max(300),
-  story: z.string().trim().min(15, 'Share at least 15 chars about the pet').max(2000),
-  deadline: z.string().optional(),
-  linkedRescueCase: z.string().optional(),
-  photo: z.string().optional(),
+    .optional()
+    .refine(
+      (v) => !v || v.startsWith('/images/') || /^https?:\/\/\S+$/i.test(v),
+      'Photo URL must start with https://'
+    ),
 });
 
 const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
@@ -52,6 +76,7 @@ const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(campaignSchema),
@@ -64,7 +89,7 @@ const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
       story: '',
       deadline: '',
       linkedRescueCase: '',
-      photo: IMAGES.DONATION,
+      photo: '',
     },
   });
 
@@ -109,8 +134,13 @@ const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
       onCreated?.(data.data.campaign);
       onClose?.();
     } catch (error) {
+      applyServerErrors(error, setError);
       toast.error(getFriendlyErrorMessage(error));
     }
+  };
+
+  const onInvalid = (formErrors) => {
+    toast.error(firstFormError(formErrors) || 'Please fix the highlighted fields.');
   };
 
   return (
@@ -123,7 +153,7 @@ const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
       title="Launch Fundraising Campaign"
       subtitle="Raise simulated support for rescue treatment, food, vaccines, or shelter supplies"
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4" noValidate>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Campaign Title"
@@ -150,12 +180,20 @@ const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
             type="number"
             label="Target Amount (PKR)"
             min={100}
+            max={10000000}
+            step={1}
+            inputMode="numeric"
+            onKeyDown={(e) => {
+              if (['-', '+', 'e', 'E', '.'].includes(e.key)) e.preventDefault();
+            }}
             error={errors.targetAmount?.message}
             {...register('targetAmount')}
           />
           <Input
             type="date"
             label="Target Deadline"
+            min={todayInput()}
+            max={oneYearFromToday()}
             error={errors.deadline?.message}
             {...register('deadline')}
           />
@@ -191,6 +229,7 @@ const CampaignFormModal = ({ isOpen, onClose, onCreated }) => {
           <Input
             label="Fallback Photo URL"
             placeholder="https://..."
+            error={errors.photo?.message}
             {...register('photo')}
           />
         </div>

@@ -62,7 +62,7 @@ const DonationHistoryPage = () => {
         <div>
           <Link
             to="/donate"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-700 hover:bg-brand-500"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-700 hover:text-brand-500"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Browse Campaigns
@@ -95,7 +95,7 @@ const DonationHistoryPage = () => {
             label: 'Total Contributed',
             value: formatCurrency(summary.totalContributed),
             icon: HandHeart,
-            tone: 'text-brand-500/12 text-brand-500',
+            tone: 'text-brand-500/10 text-brand-500',
           },
           {
             label: 'Campaigns Supported',
@@ -118,7 +118,7 @@ const DonationHistoryPage = () => {
         ].map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <Card key={kpi.label} className="text-ink-700/12">
+            <Card key={kpi.label} className="border-ink-700/10">
               <CardBody className="flex items-center gap-3">
                 <div
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${kpi.tone}`}
@@ -158,15 +158,15 @@ const DonationHistoryPage = () => {
       ) : (
         <div className="space-y-4">
           {donations.map((don) => (
-            <Card key={don._id} className="text-ink-700/12">
+            <Card key={don._id} className="border-ink-700/10">
               <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-4">
                   <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-surface-2">
                     <SafeImage
                       src={
-                        resolveMediaUrl(don.campaign?.photo) || IMAGES.DONATION
+                        resolveMediaUrl(don.campaign?.photo) || IMAGES.PLACEHOLDER
                       }
-                      fallbackSrc={IMAGES.DONATION}
+                      fallbackSrc={IMAGES.PLACEHOLDER}
                       alt={don.campaign?.petName || 'Campaign'}
                       className="h-full w-full object-cover"
                     />
@@ -190,7 +190,7 @@ const DonationHistoryPage = () => {
                           ? `/donate/${don.campaign._id}`
                           : '/donate'
                       }
-                      className="block font-display text-lg font-bold text-ink-900 hover:bg-brand-500"
+                      className="block font-display text-lg font-bold text-ink-900 hover:text-brand-500"
                     >
                       {don.campaign?.title || 'Rescue Campaign'}
                     </Link>

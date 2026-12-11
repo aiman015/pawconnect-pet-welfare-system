@@ -20,7 +20,7 @@ const NotFoundPage = () => {
           className="mx-auto mb-6 w-48 overflow-hidden rounded-3xl border-4 border-surface-2 shadow-soft"
         >
           <SafeImage
-            src={IMAGES.PORTRAIT_DOG_PUG}
+            src={IMAGES.RABBIT_WHITE}
             alt="Curious puppy looking for a lost page"
             className="h-48 w-48 object-cover"
           />

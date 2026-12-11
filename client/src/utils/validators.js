@@ -1,4 +1,4 @@
-import { z } from 'zod';
+﻿import { z } from 'zod';
 
 export const isValidEmail = (email = '') =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim());
@@ -30,6 +30,7 @@ export const isValidImageFile = (file, maxSizeMB = 5) => {
 export const passwordPolicySchema = z
   .string()
   .min(8, 'Password must be at least 8 characters')
+  .regex(/^\S+$/, 'Password cannot contain spaces')
   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
   .regex(/[0-9]/, 'Password must contain at least one number');
@@ -53,10 +54,6 @@ export const getPasswordStrength = (password = '') => {
   };
 };
 
-/**
- * Maps backend validation errors [{ field, message }] onto react-hook-form fields.
- * Returns true if at least one field error was mapped.
- */
 export const applyServerErrors = (error, setError) => {
   if (!error?.errors || !Array.isArray(error.errors) || !setError) {
     return false;
@@ -75,7 +72,7 @@ export const applyServerErrors = (error, setError) => {
 export const getFriendlyErrorMessage = (error) => {
   if (!error) return 'An unexpected error occurred.';
   if (error.status === 0) {
-        return 'Service unavailable, please try again.';
+    return 'Network error: PawConnect server seems unreachable. Please check your connection.';
   }
   if (error.status === 403) {
     return error.message || 'You do not have permission to perform this action.';
@@ -88,3 +85,17 @@ export const getFriendlyErrorMessage = (error) => {
   }
   return error.message || 'Something went wrong. Please try again.';
 };
+
+export const isValidPhone = (phone = '') => {
+  const value = String(phone).trim();
+
+  if (!value) return true;
+
+  if (!/^\+?[0-9][0-9\s().-]*$/.test(value)) {
+    return false;
+  }
+
+  const digits = value.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+};
+

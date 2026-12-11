@@ -295,6 +295,7 @@ const RescueCasesPage = () => {
               : [33.6844, 73.0479]
           }
           zoom={cityFilter === 'all' ? 6 : 12}
+          fitToRescues
         />
       ) : (
         <>

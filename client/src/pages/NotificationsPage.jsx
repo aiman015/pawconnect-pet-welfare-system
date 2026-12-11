@@ -129,7 +129,7 @@ const NotificationsPage = () => {
                     ? isOverdue
                       ? 'border-danger/45 bg-danger-50/45'
                       : 'text-brand-500/30 bg-brand-50/35'
-                    : 'text-ink-700/12 bg-white'
+                    : 'border-ink-700/10 bg-surface'
                 }`}
               >
                 <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

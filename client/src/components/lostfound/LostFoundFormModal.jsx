@@ -11,8 +11,14 @@ import { PET_SPECIES } from '../../constants/theme';
 import { useAuth } from '../../hooks/useAuth';
 import {
   applyServerErrors,
+  dateTimeField,
+  emailField,
+  firstFormError,
   getFriendlyErrorMessage,
   isValidImageFile,
+  nowDateTimeInput,
+  personNameField,
+  phoneField,
 } from '../../utils/validators';
 
 const postSchema = z.object({
@@ -23,18 +29,23 @@ const postSchema = z.object({
   color: z.string().trim().min(2, 'Color description is required').max(80),
   size: z.enum(['small', 'medium', 'large']),
   gender: z.enum(['male', 'female', 'unknown']),
-  city: z.string().trim().min(2, 'City is required'),
+  city: z
+    .string()
+    .trim()
+    .min(2, 'City is required')
+    .max(60, 'City cannot exceed 60 characters')
+    .refine((v) => /^[\p{L}][\p{L}\s.'-]*$/u.test(v), 'City can only contain letters and spaces'),
   area: z.string().trim().max(80).optional(),
   address: z.string().trim().min(3, 'Address / landmark is required'),
-  dateTime: z.string().min(1, 'Date & time is required'),
+  dateTime: dateTimeField('Date & time', { when: 'past', maxDaysBack: 365 }),
   collarTagInfo: z.string().trim().max(160).optional(),
   microchipInfo: z.string().trim().max(100).optional(),
   specialMarks: z.string().trim().max(250).optional(),
   condition: z.string().trim().max(120).optional(),
   description: z.string().trim().max(1200).optional(),
-  contactName: z.string().trim().min(2, 'Contact name is required'),
-  contactPhone: z.string().trim().min(6, 'Contact phone is required'),
-  contactEmail: z.string().trim().optional(),
+  contactName: personNameField('Contact name'),
+  contactPhone: phoneField({ required: true, label: 'Contact phone' }),
+  contactEmail: emailField(),
 });
 
 const LostFoundFormModal = ({
@@ -69,7 +80,7 @@ const LostFoundFormModal = ({
       city: user?.city || 'Islamabad',
       area: user?.area || '',
       address: '',
-      dateTime: new Date().toISOString().slice(0, 16),
+      dateTime: nowDateTimeInput(),
       collarTagInfo: '',
       microchipInfo: '',
       specialMarks: '',
@@ -96,7 +107,7 @@ const LostFoundFormModal = ({
       city: user?.city || 'Islamabad',
       area: user?.area || '',
       address: '',
-      dateTime: new Date().toISOString().slice(0, 16),
+      dateTime: nowDateTimeInput(),
       collarTagInfo: '',
       microchipInfo: '',
       specialMarks: '',
@@ -162,7 +173,7 @@ const LostFoundFormModal = ({
       formData.append('color', values.color);
       formData.append('size', values.size);
       formData.append('gender', values.gender);
-      formData.append('dateTime', values.dateTime);
+      formData.append('dateTime', new Date(values.dateTime).toISOString());
       formData.append('collarTagInfo', values.collarTagInfo || '');
       formData.append('microchipInfo', values.microchipInfo || '');
       formData.append('specialMarks', values.specialMarks || '');
@@ -208,9 +219,13 @@ const LostFoundFormModal = ({
     }
   };
 
+  const onInvalid = (formErrors) => {
+    toast.error(firstFormError(formErrors) || 'Please fix the highlighted fields.');
+  };
+
   return (
     <Modal
-      image={IMAGES.LOST_DOG}
+      image={IMAGES.LOST_POSTER_ALT}
       eyebrow="Lost & found"
       isOpen={isOpen}
       onClose={onClose}
@@ -227,7 +242,7 @@ const LostFoundFormModal = ({
             Cancel
           </Button>
           <Button
-            onClick={handleSubmit(onSubmit)}
+            onClick={handleSubmit(onSubmit, onInvalid)}
             loading={isSubmitting}
             leftIcon={<Check className="h-4 w-4" />}
           >
@@ -236,7 +251,7 @@ const LostFoundFormModal = ({
         </>
       }
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-3">
           <Select
             label="Post Type"
@@ -313,12 +328,15 @@ const LostFoundFormModal = ({
           <Input
             label="Area / Sector"
             placeholder="e.g., F-7 Markaz"
+            error={errors.area?.message}
             {...register('area')}
           />
           <Input
             label={currentType === 'lost' ? 'Last Seen Date/Time' : 'Found Date/Time'}
             type="datetime-local"
             required
+            max={nowDateTimeInput()}
+            error={errors.dateTime?.message}
             {...register('dateTime')}
           />
         </div>
@@ -348,16 +366,19 @@ const LostFoundFormModal = ({
           <Input
             label="Collar / Tag Details"
             placeholder="e.g., Blue nylon collar"
+            error={errors.collarTagInfo?.message}
             {...register('collarTagInfo')}
           />
           <Input
             label="Microchip Info"
             placeholder="If available"
+            error={errors.microchipInfo?.message}
             {...register('microchipInfo')}
           />
           <Input
             label="Special Marks"
             placeholder="e.g., White star on chest"
+            error={errors.specialMarks?.message}
             {...register('specialMarks')}
           />
         </div>
@@ -366,6 +387,7 @@ const LostFoundFormModal = ({
           label="Description"
           rows={2}
           placeholder="Temperament, how lost/found, distinguishing behaviors..."
+          error={errors.description?.message}
           {...register('description')}
         />
 
@@ -379,6 +401,9 @@ const LostFoundFormModal = ({
           <Input
             label="Phone"
             required
+            type="tel"
+            inputMode="tel"
+            placeholder="0300 1234567"
             error={errors.contactPhone?.message}
             {...register('contactPhone')}
           />

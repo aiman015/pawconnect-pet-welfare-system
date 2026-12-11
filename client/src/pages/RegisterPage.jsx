@@ -25,12 +25,12 @@ import {
 import AuthLayout from '../components/layout/AuthLayout';
 import PasswordStrengthMeter from '../components/auth/PasswordStrengthMeter';
 import { Button, Input } from '../components/ui';
-import { IMAGES } from '../constants/images';
 import { PUBLIC_USER_ROLES } from '../constants/theme';
 import { useAuth } from '../hooks/useAuth';
 import {
   applyServerErrors,
   getFriendlyErrorMessage,
+  isValidPhone,
   passwordPolicySchema,
 } from '../utils/validators';
 import { cn } from '../utils/cn';
@@ -50,12 +50,15 @@ const registerSchema = z
       .string()
       .trim()
       .min(2, 'Name must be at least 2 characters')
-      .max(80, 'Name cannot exceed 80 characters'),
+      .max(80, 'Name cannot exceed 80 characters')
+      .regex(/^[\p{L}\p{M} .'-]+$/u, 'Name can only contain letters, spaces, apostrophes, dots and hyphens'),
+
     email: z
       .string()
       .trim()
       .min(1, 'Email is required')
       .email('Please enter a valid email address'),
+
     role: z.enum([
       'owner',
       'adopter',
@@ -64,17 +67,38 @@ const registerSchema = z
       'shelter',
       'donor',
     ]),
-    phone: z.string().trim().max(25, 'Phone is too long').optional(),
-    city: z.string().trim().max(60, 'City is too long').optional(),
-    area: z.string().trim().max(80, 'Area is too long').optional(),
+
+    phone: z
+      .string()
+      .trim()
+      .max(25, 'Phone is too long')
+      .refine(isValidPhone, 'Please enter a valid phone number')
+      .optional(),
+
+    city: z
+      .string()
+      .trim()
+      .max(60, 'City cannot exceed 60 characters')
+      .regex(/^[\p{L}\p{M} .'-]*$/u, 'Please enter a valid city')
+      .optional(),
+
+    area: z
+      .string()
+      .trim()
+      .max(80, 'Area cannot exceed 80 characters')
+      .regex(/^[\p{L}\p{M}0-9 .,'/#-]*$/u, 'Please enter a valid area')
+      .optional(),
+
     password: passwordPolicySchema,
-    confirmPassword: z.string().min(1, 'Please confirm your password'),
+
+    confirmPassword: z
+      .string()
+      .min(1, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ['confirmPassword'],
     message: 'Passwords do not match',
   });
-
 const RegisterPage = () => {
   const navigate = useNavigate();
   const { register: registerUser } = useAuth();
@@ -133,9 +157,9 @@ const RegisterPage = () => {
     <AuthLayout
       title="Join PawConnect"
       subtitle="Pick how you'd like to participate and start caring together."
-      image={IMAGES.ADOPTION}
       maxWidthClass="max-w-2xl"
-      tagline="Together we keep tails wagging, wings healthy, and strays safe."
+      compact
+      tagline="Every pet deserves timely care, love, and a safety net."
     >
       {serverBanner && (
         <div
@@ -147,13 +171,13 @@ const RegisterPage = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-2.5" noValidate>
         {/* Visual Role Selection Cards */}
         <div>
-          <label className="mb-2 block text-sm font-bold text-ink-900">
+          <label className="mb-1 block text-sm font-bold text-ink-900">
             Choose Your Role <span className="text-danger">*</span>
           </label>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {PUBLIC_USER_ROLES.map((roleItem) => {
               const Icon = ROLE_ICONS[roleItem.value] || PawPrint;
               const active = selectedRole === roleItem.value;
@@ -166,7 +190,7 @@ const RegisterPage = () => {
                     setValue('role', roleItem.value, { shouldValidate: true })
                   }
                   className={cn(
-                    'relative flex flex-col gap-1.5 rounded-2xl border-[1.5px] p-3.5 text-left transition-all',
+                    'relative flex flex-col gap-0.5 rounded-xl border-[1.5px] p-2 text-left transition-all',
                     active
                       ? 'text-brand-700 bg-surface-2 shadow-soft-xs'
                       : 'border-line bg-surface hover:bg-brand-700'
@@ -188,7 +212,7 @@ const RegisterPage = () => {
                       {roleItem.label}
                     </span>
                   </div>
-                  <p className="text-xs leading-snug text-ink-500">
+                  <p className="text-[11px] leading-tight text-ink-500">
                     {roleItem.shortDesc}
                   </p>
                   {needsVerification && (
@@ -208,9 +232,11 @@ const RegisterPage = () => {
         </div>
 
         {/* Name & Email */}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           <Input
             label="Full Name"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             required
             placeholder="e.g., Aiman Farooq"
             leftIcon={<UserIcon className="h-4 w-4" />}
@@ -219,6 +245,8 @@ const RegisterPage = () => {
           />
           <Input
             label="Email Address"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             type="email"
             required
             placeholder="you@example.com"
@@ -229,9 +257,11 @@ const RegisterPage = () => {
         </div>
 
         {/* Phone, City & Area */}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-3">
           <Input
             label="Phone"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             placeholder="+92 300 1234567"
             leftIcon={<Phone className="h-4 w-4" />}
             error={errors.phone?.message}
@@ -239,6 +269,8 @@ const RegisterPage = () => {
           />
           <Input
             label="City"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             placeholder="Islamabad"
             leftIcon={<MapPin className="h-4 w-4" />}
             error={errors.city?.message}
@@ -246,6 +278,8 @@ const RegisterPage = () => {
           />
           <Input
             label="Area / Sector"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             placeholder="F-10 / E-8"
             error={errors.area?.message}
             {...register('area')}
@@ -253,9 +287,11 @@ const RegisterPage = () => {
         </div>
 
         {/* Passwords */}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           <Input
             label="Password"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             type={showPassword ? 'text' : 'password'}
             required
             placeholder="Min 8 chars, upper, lower, number"
@@ -280,6 +316,8 @@ const RegisterPage = () => {
 
           <Input
             label="Confirm Password"
+            wrapperClassName="[&>label]:mb-1"
+            className="!py-2"
             type={showConfirm ? 'text' : 'password'}
             required
             placeholder="Repeat password"
@@ -303,20 +341,20 @@ const RegisterPage = () => {
           />
         </div>
 
-        <PasswordStrengthMeter password={passwordValue} />
+        <div className="-mt-1 [&>div]:!mt-0 [&>div]:!p-2 [&>div>div:last-child]:!mt-1.5"><PasswordStrengthMeter password={passwordValue} /></div>
 
         <Button
           type="submit"
-          size="lg"
+          size="md"
           fullWidth
           loading={isSubmitting}
           leftIcon={<PawPrint className="h-4 w-4" />}
         >
-          {isSubmitting ? 'Creating Account…' : 'Create PawConnect Account'}
+          {isSubmitting ? 'Creating AccountÃ¢â‚¬Â¦' : 'Create an account'}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-ink-700">
+      <p className="mt-2 text-center text-xs text-ink-700">
         Already have an account?{' '}
         <Link
           to="/login"
