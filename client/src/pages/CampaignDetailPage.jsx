@@ -112,11 +112,11 @@ const CampaignDetailPage = () => {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Story & Linked Rescue */}
         <div className="lg:col-span-7 space-y-6">
-          <Card className="overflow-hidden text-ink-700/12">
+          <Card className="overflow-hidden border-ink-700/10">
             <div className="relative h-72 w-full bg-surface-2 sm:h-88">
               <SafeImage
-                src={resolveMediaUrl(campaign.photo) || IMAGES.DONATION}
-                fallbackSrc={IMAGES.DONATION}
+                src={resolveMediaUrl(campaign.photo) || IMAGES.PLACEHOLDER}
+                fallbackSrc={IMAGES.PLACEHOLDER}
                 alt={campaign.petName}
                 className="h-full w-full object-cover"
               />
@@ -207,7 +207,7 @@ const CampaignDetailPage = () => {
 
         {/* Right: Funding Progress + Supporters Feed */}
         <div className="lg:col-span-5 space-y-6">
-          <Card className="text-ink-700/12">
+          <Card className="border-ink-700/10">
             <CardBody className="space-y-5">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-ink-700">
@@ -279,7 +279,7 @@ const CampaignDetailPage = () => {
           </Card>
 
           {/* Recent Supporters Feed */}
-          <Card className="text-ink-700/12">
+          <Card className="border-ink-700/10">
             <CardBody className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink-900">

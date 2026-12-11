@@ -8,7 +8,7 @@ const TILES = [
   { tag: 'Vet finder', title: 'Open clinics near you, with free slots', to: '/vets', img: IMAGES.HOSPITAL, pos: '50% 38%', span: 'md:col-span-2' },
   { tag: 'Rescue', title: 'Report a stray in one minute', to: '/rescue/report', img: IMAGES.STRAY_DRAIN, pos: '40% 50%', span: 'row-span-2' },
   { tag: 'Volunteer', title: 'Foster, transport or feed', to: '/volunteer', img: IMAGES.SHELTER_VOLUNTEER, pos: '55% 55%', span: '' },
-  { tag: 'Adopt', title: 'Meet pets that need a home', to: '/adoption', img: IMAGES.FAMILY_WALK, pos: '50% 40%', span: '' },
+  { tag: 'Adopt', title: 'Meet pets that need a home', to: '/adoption', img: IMAGES.FAMILY_PARK, pos: '50% 40%', span: '' },
   { tag: 'Donate', title: 'Fund food, vaccines and surgery', to: '/donate', img: IMAGES.FEEDING, pos: '50% 55%', span: 'md:col-span-2' },
   { tag: 'Care', title: 'Daily routines for every species', to: '/care-guide', img: IMAGES.RUN_WITH_DOG, pos: '50% 30%', span: 'md:col-span-2' },
 ];

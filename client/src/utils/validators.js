@@ -22,7 +22,9 @@ export const isValidEmail = (email = '') => {
  */
 export const isValidPhone = (phone = '') => {
   const raw = String(phone).trim();
-  if (!raw) return false;
+  // Empty = no phone given. Whether a phone is required is checked separately
+  // (phoneField, Vet Console, Register page), so an empty value passes here.
+  if (!raw) return true;
   if (!/^[+\d][\d\s().-]*$/.test(raw)) return false;
 
   const digits = raw.replace(/[^\d]/g, '');
@@ -314,6 +316,7 @@ export const passwordPolicySchema = z
   .string()
   .min(8, 'Password must be at least 8 characters')
   .max(128, 'Password cannot exceed 128 characters')
+  .regex(/^\S+$/, 'Password cannot contain spaces')
   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
   .regex(/[0-9]/, 'Password must contain at least one number');
@@ -367,7 +370,7 @@ export const applyServerErrors = (error, setError) => {
 export const getFriendlyErrorMessage = (error) => {
   if (!error) return 'An unexpected error occurred.';
   if (error.status === 0) {
-    return 'Service unavailable, please try again.';
+    return 'Network error: PawConnect server seems unreachable. Please check your connection.';
   }
   if (error.status === 403) {
     return error.message || 'You do not have permission to perform this action.';

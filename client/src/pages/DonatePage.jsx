@@ -123,7 +123,7 @@ const DonatePage = () => {
   return (
     <PageTransition className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
       {/* Cozy Hero Section */}
-      <section className="relative overflow-hidden rounded-3xl border border-ink-700/12 bg-gradient-to-br from-surface-2/85 via-ivory to-warmth-50/70 p-6 sm:p-8 shadow-soft-sm">
+      <section className="relative overflow-hidden rounded-3xl border border-ink-700/10 bg-gradient-to-br from-surface-2/85 via-ivory to-warmth-50/70 p-6 sm:p-8 shadow-soft-sm">
         {/* photo */}
         <img
           src={IMAGES.DONATION}
@@ -211,7 +211,7 @@ const DonatePage = () => {
                 return (
                   <div
                     key={stat.label}
-                    className="rounded-2xl border border-ink-700/12 bg-white/90 p-3.5 shadow-xs"
+                    className="rounded-2xl border border-ink-700/10 bg-white/90 p-3.5 shadow-xs"
                   >
                     <div
                       className={`mb-2 inline-flex h-8 w-8 items-center justify-center rounded-xl ${stat.tone}`}
@@ -253,7 +253,7 @@ const DonatePage = () => {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search pet, story, treatment..."
-                className="w-full rounded-xl border border-ink-700/15 bg-white py-2.5 pl-10 pr-3 text-xs font-semibold text-ink-900 placeholder:text-ink-700/60 focus:border-brand-500 focus:outline-none"
+                className="w-full rounded-xl border border-ink-700/15 bg-surface py-2.5 pl-10 pr-3 text-xs font-semibold text-ink-900 placeholder:text-ink-700/60 focus:border-brand-500 focus:outline-none"
               />
             </div>
 
@@ -279,7 +279,7 @@ const DonatePage = () => {
                 className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all ${
                   active
                     ? 'text-brand-500 text-brand-500 text-white shadow-xs'
-                    : 'text-ink-700/15 bg-white text-ink-700 hover:bg-brand-500/40 hover:text-ink-900'
+                    : 'border-ink-700/15 bg-surface text-ink-700 hover:bg-brand-500/40 hover:text-ink-900'
                 }`}
               >
                 {cat.label}
@@ -333,11 +333,11 @@ const DonatePage = () => {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: idx * 0.04 }}
               >
-                <Card className="flex h-full flex-col overflow-hidden text-ink-700/12 hover:shadow-soft-md transition-shadow">
+                <Card className="flex h-full flex-col overflow-hidden border-ink-700/10 hover:shadow-soft-md transition-shadow">
                   <div className="relative h-48 w-full overflow-hidden bg-surface-2">
                     <SafeImage
-                      src={resolveMediaUrl(camp.photo) || IMAGES.DONATION}
-                      fallbackSrc={IMAGES.DONATION}
+                      src={resolveMediaUrl(camp.photo) || IMAGES.PLACEHOLDER}
+                      fallbackSrc={IMAGES.PLACEHOLDER}
                       alt={camp.petName}
                       className="h-full w-full object-cover"
                     />

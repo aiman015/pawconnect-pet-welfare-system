@@ -20,7 +20,19 @@ import api from '../../api/axios';
 import { useAuth } from '../../hooks/useAuth';
 import { Button, Input, Modal, Select, Textarea, Badge } from '../ui';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { getFriendlyErrorMessage } from '../../utils/validators';
+import { firstFormError, getFriendlyErrorMessage } from '../../utils/validators';
+
+// MM/YY card expiry must be this month or later (and not absurdly far ahead).
+const isExpiryInFuture = (value) => {
+  const match = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(String(value || '').trim());
+  if (!match) return false;
+  const month = Number(match[1]);
+  const year = 2000 + Number(match[2]);
+  const now = new Date();
+  const current = now.getFullYear() * 12 + now.getMonth();
+  const expiry = year * 12 + (month - 1);
+  return expiry >= current && expiry <= current + 20 * 12;
+};
 import { IMAGES } from '../../constants/images';
 
 const PRESET_AMOUNTS = [500, 1000, 2500, 5000, 10000];
@@ -39,12 +51,18 @@ const CATEGORY_OPTIONS = [
 const donationSchema = z.object({
   amount: z.coerce
     .number({ invalid_type_error: 'Enter a valid amount' })
+    .int('Enter a whole number of rupees')
     .min(1, 'Minimum simulated donation is Rs. 1')
     .max(5000000, 'Maximum simulated donation is Rs. 5,000,000'),
   category: z.string().min(1, 'Select a category'),
   type: z.enum(['one-time', 'monthly']),
-  donorName: z.string().max(80).optional(),
-  message: z.string().max(400).optional(),
+  donorName: z
+    .string()
+    .trim()
+    .max(80, 'Name cannot exceed 80 characters')
+    .refine((v) => !v || /^[\p{L}][\p{L}\p{M}\s.'-]*$/u.test(v), 'Name can only contain letters and spaces')
+    .optional(),
+  message: z.string().max(400, 'Message cannot exceed 400 characters').optional(),
   isAnonymous: z.boolean().optional(),
   cardHolder: z
     .string()
@@ -57,7 +75,8 @@ const donationSchema = z.object({
   cardExpiry: z
     .string()
     .trim()
-    .regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Use MM/YY format'),
+    .regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Use MM/YY format')
+    .refine((v) => isExpiryInFuture(v), 'This card has expired. Use a future MM/YY date'),
   cardCvv: z
     .string()
     .trim()
@@ -185,7 +204,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
 
   return (
     <Modal
-      image={IMAGES.DONATION}
+      image={IMAGES.PET_SUPPLIES}
       eyebrow="Support a rescue"
       isOpen={isOpen}
       onClose={onClose}
@@ -218,7 +237,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-ink-700/15 bg-white p-5 space-y-3">
+          <div className="rounded-2xl border border-ink-700/15 bg-surface p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700/10 pb-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-ink-700">
@@ -301,7 +320,13 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        <form
+          onSubmit={handleSubmit(onSubmit, (formErrors) =>
+            toast.error(firstFormError(formErrors) || 'Please fix the highlighted fields.')
+          )}
+          className="space-y-5"
+          noValidate
+        >
           {/* Simulated Warning Banner */}
           <div className="flex items-start gap-3 rounded-2xl border border-accent-500/45 bg-accent-50 p-3.5 text-xs text-ink-900">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-accent-500" />
@@ -346,7 +371,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                     className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-all ${
                       active
                         ? 'text-brand-500 text-brand-500/10 shadow-xs'
-                        : 'text-ink-700/15 bg-white hover:bg-surface-2/50'
+                        : 'border-ink-700/15 bg-surface hover:bg-surface-2/50'
                     }`}
                   >
                     <Icon
@@ -384,7 +409,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                     className={`rounded-xl border px-3.5 py-2 text-xs font-extrabold transition-all ${
                       active
                         ? 'text-brand-500 text-brand-500 text-white'
-                        : 'text-ink-700/15 bg-white text-ink-900 hover:bg-brand-500/40'
+                        : 'border-ink-700/15 bg-surface text-ink-900 hover:bg-brand-500/40'
                     }`}
                   >
                     Rs. {amt.toLocaleString()}
@@ -398,6 +423,11 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                 label="Custom Amount (PKR)"
                 min={1}
                 max={5000000}
+                step={1}
+                inputMode="numeric"
+                onKeyDown={(e) => {
+                  if (['-', '+', 'e', 'E', '.'].includes(e.key)) e.preventDefault();
+                }}
                 error={errors.amount?.message}
                 {...register('amount')}
               />
@@ -411,7 +441,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
           </div>
 
           {/* Supplies Builder */}
-          <div className="rounded-2xl border border-ink-700/12 bg-surface-2/35 p-4 space-y-3">
+          <div className="rounded-2xl border border-ink-700/10 bg-surface-2/35 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink-900">
                 <PackagePlus className="h-4 w-4 success" />
@@ -426,7 +456,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                 value={newSupplyItem}
                 onChange={(e) => setNewSupplyItem(e.target.value)}
                 placeholder="e.g., Warm kennel blanket, Puppy kibble bag"
-                className="flex-1 min-w-[180px] rounded-xl border border-ink-700/15 bg-white px-3 py-2 text-xs text-ink-900 focus:border-brand-500 focus:outline-none"
+                className="flex-1 min-w-[180px] rounded-xl border border-ink-700/15 bg-surface px-3 py-2 text-xs text-ink-900 focus:border-brand-500 focus:outline-none"
               />
               <input
                 type="number"
@@ -434,7 +464,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                 max={100}
                 value={newSupplyQty}
                 onChange={(e) => setNewSupplyQty(e.target.value)}
-                className="w-20 rounded-xl border border-ink-700/15 bg-white px-3 py-2 text-xs text-ink-900 focus:border-brand-500 focus:outline-none"
+                className="w-20 rounded-xl border border-ink-700/15 bg-surface px-3 py-2 text-xs text-ink-900 focus:border-brand-500 focus:outline-none"
               />
               <Button
                 type="button"
@@ -451,7 +481,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                 {suppliesItems.map((entry, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-success/35 bg-white px-3 py-1 text-xs font-bold text-ink-900"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-success/35 bg-surface px-3 py-1 text-xs font-bold text-ink-900"
                   >
                     {entry.quantity}× {entry.item}
                     <button
@@ -478,7 +508,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
               {...register('donorName')}
             />
             <div className="flex items-end pb-2">
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-ink-700/15 bg-white px-3.5 py-2.5 text-xs font-bold text-ink-900 w-full">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-ink-700/15 bg-surface px-3.5 py-2.5 text-xs font-bold text-ink-900 w-full">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-brand-500"
@@ -498,7 +528,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
           />
 
           {/* Simulated Payment Card Form */}
-          <div className="rounded-2xl border border-ink-700/15 bg-white p-4 space-y-3">
+          <div className="rounded-2xl border border-ink-700/15 bg-surface p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-ink-900">
                 <CreditCard className="h-4 w-4 text-brand-500" />

@@ -52,7 +52,7 @@ const ForgotPasswordPage = () => {
     <AuthLayout
       title="Forgot Password?"
       subtitle="Enter your email and we'll generate a secure 15-minute reset link."
-      image={IMAGES.HERO_CAT}
+      image={IMAGES.CAT_RAGDOLL}
     >
       {submitted ? (
         <div className="space-y-5">

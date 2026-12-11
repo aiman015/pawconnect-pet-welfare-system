@@ -5,7 +5,7 @@ import { IMAGES } from '../../constants/images';
 import { cn } from '../../utils/cn';
 
 const SLIDES = [
-  { id: 'adopt', img: IMAGES.BEAGLE, pos: '50% 32%', tag: 'Adopt', title: 'Find a pet that fits your home', to: '/adoption' },
+  { id: 'adopt', img: IMAGES.CAT_FAMILY, pos: '50% 38%', tag: 'Adopt', title: 'Find a pet that fits your home', to: '/adoption' },
   { id: 'care', img: IMAGES.CAT_WHITE, pos: '45% 62%', tag: 'Care', title: 'Reminders so no vaccine is missed', to: '/care-guide' },
   { id: 'guides', img: IMAGES.RABBIT_MEADOW, pos: '55% 55%', tag: 'Guides', title: 'Care guides for seven species', to: '/care-guide' },
   { id: 'vets', img: IMAGES.VET_PUPPY, pos: '42% 45%', tag: 'Vets', title: 'Book a vet and pick a free slot', to: '/vets' },

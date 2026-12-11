@@ -8,12 +8,12 @@ import {
   HeartHandshake,
   MapPin,
   MessageSquarePlus,
-  Phone,
   ShieldPlus,
   Trash2,
   UserCheck,
 } from 'lucide-react';
 import api from '../api/axios';
+import ContactActions from '../components/common/ContactActions';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
 import ReportContentButton from '../components/common/ReportContentButton';
@@ -45,7 +45,10 @@ import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../context/NotificationContext';
 import { formatCurrency, formatDate, formatRelativeTime } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
-import { getFriendlyErrorMessage } from '../utils/validators';
+import {
+  getFriendlyErrorMessage,
+  isValidImageFile,
+} from '../utils/validators';
 
 const RescueDetailPage = () => {
   const { id } = useParams();
@@ -131,7 +134,14 @@ const RescueDetailPage = () => {
 
   const handleStatusUpdate = async (e) => {
     e.preventDefault();
-    if (!nextStatus) return;
+    if (!nextStatus) {
+      toast.error('Please choose the next pipeline stage.');
+      return;
+    }
+    if (statusNote.trim().length > 500) {
+      toast.error('Status note cannot exceed 500 characters.');
+      return;
+    }
     setUpdatingStatus(true);
     try {
       const formData = new FormData();
@@ -166,6 +176,17 @@ const RescueDetailPage = () => {
     if (!updateText.trim()) {
       toast.error('Please write an update message.');
       return;
+    }
+    if (updateText.trim().length > 1000) {
+      toast.error('Update message cannot exceed 1000 characters.');
+      return;
+    }
+    if (updatePhoto) {
+      const check = isValidImageFile(updatePhoto, 5);
+      if (!check.valid) {
+        toast.error(check.error);
+        return;
+      }
     }
     setPostingUpdate(true);
     try {
@@ -222,7 +243,7 @@ const RescueDetailPage = () => {
   }
 
   const photos =
-    rescue.photos?.length > 0 ? rescue.photos : [IMAGES.RESCUE];
+    rescue.photos?.length > 0 ? rescue.photos : [IMAGES.PLACEHOLDER];
   const pinColorKey = getPinColor(rescue);
   const pinMeta = PIN_COLOR_MAP[pinColorKey] || PIN_COLOR_MAP.orange;
   const urgencyMeta =
@@ -352,15 +373,14 @@ const RescueDetailPage = () => {
                 <p className="mt-0.5 font-bold text-ink-900">
                   {rescue.reporterContact?.name || rescue.reporter?.name}
                 </p>
-                {rescue.reporterContact?.phone && (
-                  <a
-                    href={`tel:${rescue.reporterContact.phone}`}
-                    className="mt-0.5 inline-flex items-center gap-1 font-bold text-brand-500 hover:underline"
-                  >
-                    <Phone className="h-3 w-3" />
-                    {rescue.reporterContact.phone}
-                  </a>
-                )}
+                <ContactActions
+                  className="mt-1"
+                  size="sm"
+                  phone={rescue.reporterContact?.phone}
+                  email={rescue.reporterContact?.email}
+                  message={`Hi, I'm contacting you about the ${rescue.animalType} rescue you reported on PawConnect.`}
+                  emailSubject="PawConnect rescue report"
+                />
               </div>
 
               <div>
@@ -371,9 +391,12 @@ const RescueDetailPage = () => {
                       <UserCheck className="h-3.5 w-3.5" />
                       {rescue.assignedRescuer.name}
                     </p>
-                    {rescue.assignedRescuer.phone && (
-                      <p className="text-ink-700">{rescue.assignedRescuer.phone}</p>
-                    )}
+                    <ContactActions
+                      className="mt-1"
+                      size="sm"
+                      phone={rescue.assignedRescuer.phone}
+                      message={`Hi ${rescue.assignedRescuer.name}, I'm following up on the ${rescue.animalType} rescue on PawConnect.`}
+                    />
                   </>
                 ) : (
                   <p className="mt-0.5 font-semibold text-brand-500">
@@ -434,6 +457,7 @@ const RescueDetailPage = () => {
                   <Textarea
                     label="Status Note"
                     rows={2}
+                    maxLength={500}
                     value={statusNote}
                     onChange={(e) => setStatusNote(e.target.value)}
                     placeholder="e.g., Transported safely to clinic, X-ray scheduled..."
@@ -472,6 +496,7 @@ const RescueDetailPage = () => {
                   <Textarea
                     label="Post a Timeline Note"
                     rows={2}
+                    maxLength={1000}
                     value={updateText}
                     onChange={(e) => setUpdateText(e.target.value)}
                     placeholder="Share sighting details, recovery progress, or transport updates..."
@@ -479,7 +504,7 @@ const RescueDetailPage = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       onChange={(e) => setUpdatePhoto(e.target.files?.[0] || null)}
                       className="text-xs text-ink-700"
                     />

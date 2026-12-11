@@ -83,7 +83,7 @@ const TESTIMONIALS = [
       'PawConnect kept Milo’s boosters and daily walking schedule on track while helping us book an emergency vet slot in F-7 within minutes.',
     author: 'Aiman Farooq',
     role: 'Pet Owner · Islamabad',
-    image: IMAGES.PORTRAIT_DOG_GOLDEN,
+    image: IMAGES.DOG_CAT_FRIENDS,
     rating: 5,
   },
   {
@@ -91,7 +91,7 @@ const TESTIMONIALS = [
       'When we spotted an injured stray near Margalla Road, three volunteers and an on-call vet coordinated transport through the live rescue timeline.',
     author: 'Rohab Israr',
     role: 'Field Rescuer · Sector G-11',
-    image: IMAGES.RESCUE,
+    image: IMAGES.DOG_RECOVERING,
     rating: 5,
   },
   {
@@ -99,7 +99,7 @@ const TESTIMONIALS = [
       'The compatibility matcher showed me why an indoor tabby fit my apartment schedule—our shelter approval arrived the very next afternoon.',
     author: 'Arhama Tariq',
     role: 'Pet Adopter · F-10 Markaz',
-    image: IMAGES.PORTRAIT_CAT_TABBY,
+    image: IMAGES.CATS_ROOF,
     rating: 5,
   },
 ];
@@ -417,7 +417,7 @@ const HomePage = () => {
                   <Link key={pet._id} to={`/adoption/${pet._id}`}>
                     <Card hoverable padding="p-0" className="overflow-hidden">
                       <SafeImage
-                        src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION}
+                        src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER}
                         alt={pet.name}
                         wrapperClassName="aspect-[16/10] w-full"
                         className="h-full w-full object-cover"
@@ -667,7 +667,7 @@ const HomePage = () => {
             <div className="hidden lg:col-span-4 lg:block">
               <div className="float-slow overflow-hidden rounded-3xl border border-white/15 shadow-soft-lg">
                 <SafeImage
-                  src={IMAGES.VOLUNTEER}
+                  src={IMAGES.VOLUNTEER_GROUP}
                   alt="Volunteers caring for shelter animals"
                   wrapperClassName="aspect-[4/3] w-full"
                   className="h-full w-full object-cover"
