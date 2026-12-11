@@ -30,6 +30,7 @@ import { useAuth } from '../hooks/useAuth';
 import {
   applyServerErrors,
   getFriendlyErrorMessage,
+  isValidPhone,
   passwordPolicySchema,
 } from '../utils/validators';
 import { cn } from '../utils/cn';
@@ -49,12 +50,15 @@ const registerSchema = z
       .string()
       .trim()
       .min(2, 'Name must be at least 2 characters')
-      .max(80, 'Name cannot exceed 80 characters'),
+      .max(80, 'Name cannot exceed 80 characters')
+      .regex(/^[\p{L}\p{M} .'-]+$/u, 'Name can only contain letters, spaces, apostrophes, dots and hyphens'),
+
     email: z
       .string()
       .trim()
       .min(1, 'Email is required')
       .email('Please enter a valid email address'),
+
     role: z.enum([
       'owner',
       'adopter',
@@ -63,17 +67,38 @@ const registerSchema = z
       'shelter',
       'donor',
     ]),
-    phone: z.string().trim().max(25, 'Phone is too long').optional(),
-    city: z.string().trim().max(60, 'City is too long').optional(),
-    area: z.string().trim().max(80, 'Area is too long').optional(),
+
+    phone: z
+      .string()
+      .trim()
+      .max(25, 'Phone is too long')
+      .refine(isValidPhone, 'Please enter a valid phone number')
+      .optional(),
+
+    city: z
+      .string()
+      .trim()
+      .max(60, 'City cannot exceed 60 characters')
+      .regex(/^[\p{L}\p{M} .'-]*$/u, 'Please enter a valid city')
+      .optional(),
+
+    area: z
+      .string()
+      .trim()
+      .max(80, 'Area cannot exceed 80 characters')
+      .regex(/^[\p{L}\p{M}0-9 .,'/#-]*$/u, 'Please enter a valid area')
+      .optional(),
+
     password: passwordPolicySchema,
-    confirmPassword: z.string().min(1, 'Please confirm your password'),
+
+    confirmPassword: z
+      .string()
+      .min(1, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ['confirmPassword'],
     message: 'Passwords do not match',
   });
-
 const RegisterPage = () => {
   const navigate = useNavigate();
   const { register: registerUser } = useAuth();
@@ -325,7 +350,7 @@ const RegisterPage = () => {
           loading={isSubmitting}
           leftIcon={<PawPrint className="h-4 w-4" />}
         >
-          {isSubmitting ? 'Creating Account…' : 'Create an account'}
+          {isSubmitting ? 'Creating AccountÃ¢â‚¬Â¦' : 'Create an account'}
         </Button>
       </form>
 
