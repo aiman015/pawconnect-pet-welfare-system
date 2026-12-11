@@ -8,13 +8,13 @@ import {
   CheckCircle2,
   GitCompare,
   Lock,
-  Mail,
   MapPin,
   Phone,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import api from '../api/axios';
+import ContactActions from '../components/common/ContactActions';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
 import ReportContentButton from '../components/common/ReportContentButton';
@@ -276,23 +276,14 @@ const LostFoundDetailPage = () => {
                     <p className="font-extrabold text-ink-900">
                       {post.contact?.name || 'Member'}
                     </p>
-                    <div className="mt-1 flex flex-wrap gap-4 font-bold text-success-700">
-                      {post.contact?.phone && (
-                        <a
-                          href={`tel:${post.contact.phone}`}
-                          className="inline-flex items-center gap-1 hover:underline"
-                        >
-                          <Phone className="h-3.5 w-3.5" />
-                          {post.contact.phone}
-                        </a>
-                      )}
-                      {post.contact?.email && (
-                        <span className="inline-flex items-center gap-1">
-                          <Mail className="h-3.5 w-3.5" />
-                          {post.contact.email}
-                        </span>
-                      )}
-                    </div>
+                    <ContactActions
+                      className="mt-1.5"
+                      size="sm"
+                      phone={post.contact?.phone}
+                      email={post.contact?.email}
+                      message={`Hi, I'm contacting you about the ${post.type} ${post.species} post on PawConnect${post.petName ? ` (${post.petName})` : ''}.`}
+                      emailSubject={`PawConnect ${post.type} pet post`}
+                    />
                   </div>
                 </div>
               ) : (
@@ -337,7 +328,7 @@ const LostFoundDetailPage = () => {
               {matches.map((m) => (
                 <div
                   key={m.post._id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-ink-700/12 bg-surface-2/45 p-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-ink-700/10 bg-surface-2/45 p-4 sm:flex-row sm:items-center"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3">
                     <SafeImage

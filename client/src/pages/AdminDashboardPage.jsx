@@ -300,7 +300,7 @@ const AdminDashboardPage = () => {
   return (
     <PageTransition className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-3xl border border-ink-700/12 bg-gradient-to-br from-[#0B2B24] via-[#0E2F27] to-[#1F6F5C] p-6 text-white shadow-soft-md">
+      <div className="rounded-3xl border border-ink-700/10 bg-gradient-to-br from-[#0B2B24] via-[#0E2F27] to-[#1F6F5C] p-6 text-white shadow-soft-md">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
             <Badge variant="accent">
@@ -372,7 +372,7 @@ const AdminDashboardPage = () => {
                 ].map((stat) => {
                   const Icon = stat.icon;
                   return (
-                    <Card key={stat.label} className="text-ink-700/12">
+                    <Card key={stat.label} className="border-ink-700/10">
                       <CardBody className="flex items-start gap-3">
                         <div
                           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${stat.tone}`}
@@ -412,7 +412,7 @@ const AdminDashboardPage = () => {
 
       {/* SECTION 2: USERS MANAGEMENT TABLE */}
       {activeTab === 'users' && (
-        <Card className="text-ink-700/12">
+        <Card className="border-ink-700/10">
           <CardBody className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="relative">
@@ -425,7 +425,7 @@ const AdminDashboardPage = () => {
                     setUserPage(1);
                   }}
                   placeholder="Search name, email, city..."
-                  className="w-full rounded-xl border border-ink-700/15 bg-white py-2.5 pl-10 pr-3 text-xs font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
+                  className="w-full rounded-xl border border-ink-700/15 bg-surface py-2.5 pl-10 pr-3 text-xs font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                 />
               </div>
               <Select
@@ -459,7 +459,7 @@ const AdminDashboardPage = () => {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-ink-700/12 text-ink-700 uppercase">
+                    <tr className="border-b border-ink-700/10 text-ink-700 uppercase">
                       <th className="py-3 pr-3">User</th>
                       <th className="py-3 pr-3">City</th>
                       <th className="py-3 pr-3">Role</th>
@@ -486,7 +486,7 @@ const AdminDashboardPage = () => {
                               value={u.role}
                               disabled={isSelf}
                               onChange={(e) => handleRoleChange(u, e.target.value)}
-                              className="rounded-lg border border-ink-700/15 bg-white px-2.5 py-1.5 text-xs font-bold text-ink-900 disabled:opacity-50"
+                              className="rounded-lg border border-ink-700/15 bg-surface px-2.5 py-1.5 text-xs font-bold text-ink-900 disabled:opacity-50"
                             >
                               {USER_ROLES_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -586,7 +586,7 @@ const AdminDashboardPage = () => {
                   '';
 
                 return (
-                  <Card key={item._id} className="text-ink-700/12">
+                  <Card key={item._id} className="border-ink-700/10">
                     <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -671,7 +671,7 @@ const AdminDashboardPage = () => {
       {/* SECTION 4: RESCUE CASE MONITORING (MAP + TABLE) */}
       {activeTab === 'rescues' && (
         <div className="space-y-6">
-          <Card className="text-ink-700/12">
+          <Card className="border-ink-700/10">
             <CardBody className="flex flex-wrap items-end gap-3">
               <Select
                 label="Status"
@@ -720,7 +720,7 @@ const AdminDashboardPage = () => {
             </CardBody>
           </Card>
 
-          <Card className="overflow-hidden text-ink-700/12">
+          <Card className="overflow-hidden border-ink-700/10">
             <CardHeader>
               <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink-900">
                 <MapPin className="h-5 w-5 text-brand-500" />
@@ -728,15 +728,15 @@ const AdminDashboardPage = () => {
               </h2>
             </CardHeader>
             <div className="p-4 pt-0">
-              <RescueMap rescues={filteredRescues} heightClass="h-80" zoom={6} showLegend />
+              <RescueMap rescues={filteredRescues} heightClass="h-80" zoom={6} showLegend fitToRescues />
             </div>
           </Card>
 
-          <Card className="text-ink-700/12">
+          <Card className="border-ink-700/10">
             <CardBody className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-ink-700/12 text-ink-700 uppercase">
+                  <tr className="border-b border-ink-700/10 text-ink-700 uppercase">
                     <th className="py-2.5 pr-3">Animal &amp; City</th>
                     <th className="py-2.5 pr-3">Urgency</th>
                     <th className="py-2.5 pr-3">Status</th>
@@ -794,7 +794,7 @@ const AdminDashboardPage = () => {
       {/* SECTION 5: DONATION OVERVIEW */}
       {activeTab === 'donations' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card className="text-ink-700/12">
+          <Card className="border-ink-700/10">
             <CardHeader>
               <h2 className="font-display text-lg font-bold text-ink-900">
                 Top Fundraising Campaigns
@@ -827,7 +827,7 @@ const AdminDashboardPage = () => {
             </CardBody>
           </Card>
 
-          <Card className="text-ink-700/12">
+          <Card className="border-ink-700/10">
             <CardHeader>
               <h2 className="font-display text-lg font-bold text-ink-900">
                 Recent Simulated Donations
@@ -868,7 +868,7 @@ const AdminDashboardPage = () => {
             />
           ) : (
             flags.map((flag) => (
-              <Card key={flag._id} className="text-ink-700/12">
+              <Card key={flag._id} className="border-ink-700/10">
                 <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -934,7 +934,7 @@ const AdminDashboardPage = () => {
 
       {/* SECTION 7: AUDIT LOG */}
       {activeTab === 'audit' && (
-        <Card className="text-ink-700/12">
+        <Card className="border-ink-700/10">
           <CardHeader>
             <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink-900">
               <ClipboardList className="h-5 w-5 text-brand-500" />
@@ -950,7 +950,7 @@ const AdminDashboardPage = () => {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-ink-700/12 text-ink-700 uppercase">
+                    <tr className="border-b border-ink-700/10 text-ink-700 uppercase">
                       <th className="py-2.5 pr-3">Action</th>
                       <th className="py-2.5 pr-3">Target</th>
                       <th className="py-2.5 pr-3">Reason / Details</th>
