@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import {
   ArrowRight,
   Award,
+  CalendarDays,
   CalendarHeart,
   Check,
   CheckCircle2,
@@ -32,6 +33,13 @@ import SafeImage from '../components/common/SafeImage';
 import PageHeader from '../components/layout/PageHeader';
 import WellnessRing from '../components/pets/WellnessRing';
 import { RESCUE_STATUS_STEPS } from '../components/rescue/rescueConstants';
+import {
+  BadgeMedalsPanel,
+  HelpingCasesPanel,
+  RescueStatTile,
+  UnclaimedReportsPanel,
+  VolunteerShiftsPanel,
+} from '../components/dashboard/RescuerDeskPanels';
 import {
   Badge,
   Button,
@@ -116,6 +124,8 @@ const DashboardHomePage = () => {
   const [rescuerLoading, setRescuerLoading] = useState(isRescuer);
   const [rescuerError, setRescuerError] = useState('');
   const [allRescues, setAllRescues] = useState([]);
+  // Real totals from the server (not just the 30 newest cases)
+  const [rescueCounts, setRescueCounts] = useState(null);
   const [busyCaseId, setBusyCaseId] = useState('');
 
   const [adopterLoading, setAdopterLoading] = useState(isAdopter);
@@ -184,14 +194,30 @@ const DashboardHomePage = () => {
     setRescuerLoading(true);
     setRescuerError('');
     try {
-      const res = await api.get('/rescues', { params: { limit: 30 } });
+      // Totals come from the server's count, so they stay right past 30 cases.
+      // Active / at vet / resolved are counted in the rescuer's own city.
+      const cityParam = user?.city ? { city: user.city } : {};
+      const total = (r) => r.data?.data?.pagination?.total ?? 0;
+      const [res, openRes, mineRes, vetRes, doneRes] = await Promise.all([
+        api.get('/rescues', { params: { limit: 30 } }),
+        api.get('/rescues', { params: { status: 'open', limit: 1, ...cityParam } }),
+        api.get('/rescues', { params: { status: 'open', assignedToMe: 'true', limit: 1 } }),
+        api.get('/rescues', { params: { status: 'at-vet-clinic', limit: 1, ...cityParam } }),
+        api.get('/rescues', { params: { status: 'resolved', limit: 1, ...cityParam } }),
+      ]);
       setAllRescues(res.data?.data?.rescues || []);
+      setRescueCounts({
+        open: total(openRes),
+        mine: total(mineRes),
+        atVet: total(vetRes),
+        resolved: total(doneRes),
+      });
     } catch (error) {
       setRescuerError(getFriendlyErrorMessage(error));
     } finally {
       setRescuerLoading(false);
     }
-  }, [isRescuer]);
+  }, [isRescuer, user?.city]);
 
   const fetchAdopterDashboard = useCallback(async () => {
     if (!isAdopter) return;
@@ -293,7 +319,14 @@ const DashboardHomePage = () => {
     try {
       const [histRes, opsRes] = await Promise.all([
         api.get('/volunteers/history'),
-        api.get('/volunteers/opportunities', { params: { status: 'open', limit: 6 } }),
+        // Only shifts from today onwards: past shifts can't be joined.
+        api.get('/volunteers/opportunities', {
+          params: {
+            status: 'open',
+            limit: 6,
+            dateFrom: new Date(new Date().setHours(0, 0, 0, 0)).toISOString(),
+          },
+        }),
       ]);
       setVolunteerHistory(histRes.data?.data || {});
       setOpenOpportunities(opsRes.data?.data?.opportunities || []);
@@ -426,7 +459,12 @@ const DashboardHomePage = () => {
   );
 
   const openNearbyRescues = useMemo(
-    () => allRescues.filter((r) => !r.assignedRescuer && r.status !== 'resolved'),
+    () => {
+      const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+      return allRescues
+        .filter((r) => !r.assignedRescuer && r.status !== 'resolved')
+        .sort((a, b) => (rank[a.urgency] ?? 4) - (rank[b.urgency] ?? 4));
+    },
     [allRescues]
   );
 
@@ -469,15 +507,19 @@ const DashboardHomePage = () => {
       ];
     }
 
-    if (isRescuer && !rescuerLoading) {
-      const openAll = allRescues.filter((r) => r.status !== 'resolved').length;
-      const atVet = allRescues.filter((r) => r.status === 'at-vet-clinic').length;
-      const resolved = allRescues.filter((r) => r.status === 'resolved').length;
+    if (isRescuer && (!rescuerLoading || rescueCounts)) {
+      const c = rescueCounts || {
+        open: allRescues.filter((r) => r.status !== 'resolved').length,
+        mine: myAssignedRescues.length,
+        atVet: allRescues.filter((r) => r.status === 'at-vet-clinic').length,
+        resolved: allRescues.filter((r) => r.status === 'resolved').length,
+      };
+      const where = user?.city ? `in ${user.city}` : 'in all cities';
       return [
-        { ...view.stats[0], value: openAll, note: 'Active stray cases' },
-        { ...view.stats[1], value: myAssignedRescues.length, note: 'Claimed by you' },
-        { ...view.stats[2], value: atVet, note: 'Currently at clinics' },
-        { ...view.stats[3], value: resolved, note: 'Safely resolved' },
+        { ...view.stats[0], value: c.open, note: `Open cases ${where}`, image: IMAGES.STRAY },
+        { ...view.stats[1], value: c.mine, note: 'Claimed by you', image: IMAGES.FEEDING },
+        { ...view.stats[2], value: c.atVet, note: `At clinics ${where}`, image: IMAGES.VET_PUPPY },
+        { ...view.stats[3], value: c.resolved, note: `Resolved ${where}`, image: IMAGES.KITTENS_MAMA },
       ];
     }
 
@@ -548,7 +590,7 @@ const DashboardHomePage = () => {
     shelterPets, receivedRequests, shelterCampaigns, shelterLoading,
     vetClinics, vetAppointments, vetLoading,
     donorSummary, activeCampaigns.length, donorLoading,
-    volunteerHistory, openOpportunities.length, volunteerLoading, view.stats,
+    volunteerHistory, openOpportunities.length, volunteerLoading, view.stats, rescueCounts, user?.city,
   ]);
 
   const activeChecklistTasks = useMemo(
@@ -594,7 +636,9 @@ const DashboardHomePage = () => {
 
       {/* Top Bento KPI Row with Animated Sparklines */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {computedStats.map((stat) => {
+        {isRescuer ? computedStats.map((stat, i) => (
+          <RescueStatTile key={stat.label} stat={stat} index={i} />
+        )) : computedStats.map((stat) => {
           const parsed = parseNumericForStatCard(stat.value);
           return (
             <StatCard
@@ -829,88 +873,22 @@ const DashboardHomePage = () => {
       )}
 
       {isRescuer && (
-        rescuerLoading ? (
+        rescuerLoading && allRescues.length === 0 ? (
           <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : rescuerError ? (
           <ErrorState message={rescuerError} onRetry={fetchRescuerDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-6">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Cases I&apos;m Helping With</h2>
-                <Link to="/rescue"><Button size="xs" variant="outline">Map View</Button></Link>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {myAssignedRescues.length === 0 ? (
-                  <EmptyState
-                    illustration="rescues"
-                    title="You haven't offered help on any case yet"
-                    description="Open a case from the dispatch queue and offer help to see it here."
-                  />
-                ) : (
-                  myAssignedRescues.map((rc) => {
-                    const stepIdx = RESCUE_STATUS_STEPS.findIndex((s) => s.key === rc.status);
-                    const nextStep = RESCUE_STATUS_STEPS[stepIdx + 1];
-                    return (
-                      <div key={rc._id} className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-display text-base font-bold capitalize text-ink-900">
-                              {rc.animalType} · {rc.condition?.replace(/-/g, ' ')}
-                            </p>
-                            <p className="text-xs text-ink-500">
-                              <MapPin className="mr-1 inline h-3 w-3" />
-                              {rc.location?.address || rc.location?.city}
-                            </p>
-                          </div>
-                          <Badge variant="brand" size="sm">{rc.status.replace(/-/g, ' ')}</Badge>
-                        </div>
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <Link to={`/rescue/${rc._id}`} className="text-xs font-bold text-brand-600 hover:underline">
-                            Open Timeline
-                          </Link>
-                          {nextStep && (
-                            <Button
-                              size="xs"
-                              loading={busyCaseId === rc._id}
-                              onClick={() => handleAdvanceRescue(rc)}
-                            >
-                              Move to {nextStep.label}
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </CardBody>
-            </Card>
-
-            <Card className="lg:col-span-6">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Open Unclaimed Reports</h2>
-                <Badge variant="danger" dot>{openNearbyRescues.length} Open</Badge>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {openNearbyRescues.slice(0, 5).map((rc) => (
-                  <div key={rc._id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/40 p-3.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-bold capitalize text-ink-900">
-                        {rc.animalType} ({rc.urgency}) · {rc.location?.city}
-                      </p>
-                      <p className="truncate text-xs text-ink-500">{rc.description}</p>
-                    </div>
-                    <Button
-                      size="xs"
-                      loading={busyCaseId === rc._id}
-                      onClick={() => handleClaimRescue(rc._id)}
-                    >
-                      Claim Case
-                    </Button>
-                  </div>
-                ))}
-              </CardBody>
-            </Card>
+            <HelpingCasesPanel
+              cases={myAssignedRescues}
+              busyId={busyCaseId}
+              onAdvance={handleAdvanceRescue}
+            />
+            <UnclaimedReportsPanel
+              reports={openNearbyRescues}
+              busyId={busyCaseId}
+              onClaim={handleClaimRescue}
+            />
           </div>
         )
       )}
@@ -1262,51 +1240,17 @@ const DashboardHomePage = () => {
           <ErrorState message={volunteerError} onRetry={fetchVolunteerDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Open Volunteer Opportunities</h2>
-                <Link to="/volunteer"><Button size="xs" variant="outline">All Shifts</Button></Link>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {openOpportunities.slice(0, 4).map((opp) => (
-                  <Link key={opp._id} to="/volunteer" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300">
-                    <div>
-                      <p className="text-sm font-bold text-ink-900">{opp.title}</p>
-                      <p className="text-xs text-ink-500">{formatDate(opp.date)} · {opp.location?.city}</p>
-                    </div>
-                    <Badge variant="accent" size="sm">{opp.type.replace(/-/g, ' ')}</Badge>
-                  </Link>
-                ))}
-              </CardBody>
-            </Card>
-
-            <Card className="lg:col-span-5">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">My Impact Badges</h2>
-                <Award className="h-5 w-5 text-accent-600" />
-              </CardHeader>
-              <CardBody>
-                <div className="flex flex-wrap gap-2">
-                  {(volunteerHistory.badges || []).length === 0 ? (
-                    <p className="text-xs text-ink-500">Sign up &amp; complete shifts to unlock community badges.</p>
-                  ) : (
-                    volunteerHistory.badges.map((b) => {
-                      const label = typeof b === 'string' ? b : b.title || b.name;
-                      return (
-                        <Badge key={label} variant="brand" dot>{label}</Badge>
-                      );
-                    })
-                  )}
-                </div>
-              </CardBody>
-            </Card>
+            <VolunteerShiftsPanel opportunities={openOpportunities} />
+            <BadgeMedalsPanel history={volunteerHistory} />
 
             {/* FR-DASH-06: contribution history */}
             <Card className="lg:col-span-12">
               <CardHeader>
                 <h2 className="font-display text-xl font-bold">My Contribution History</h2>
                 <Badge variant="brand" size="sm">
-                  {volunteerHistory.totalHours || 0}h total
+                  {volunteerHistory.totalHours
+                    ? `${volunteerHistory.totalHours}h total`
+                    : 'No hours logged yet'}
                 </Badge>
               </CardHeader>
               <CardBody className="space-y-2.5">

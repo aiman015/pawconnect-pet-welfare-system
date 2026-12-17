@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   ArrowRight,
@@ -50,7 +50,13 @@ const AdoptionPage = () => {
   const [species, setSpecies] = useState('all');
   const [gender, setGender] = useState('all');
   const [energyLevel, setEnergyLevel] = useState('all');
-  const [listingType, setListingType] = useState('all');
+  const [searchParams] = useSearchParams();
+  const typeParam = searchParams.get('type') === 'foster' ? 'foster' : null;
+  const [listingType, setListingType] = useState(typeParam || 'all');
+  // Clicking "Foster Opportunities" while already on this page still applies it.
+  useEffect(() => {
+    if (typeParam) setListingType(typeParam);
+  }, [typeParam]);
   const [city, setCity] = useState('all');
   const [maxFee, setMaxFee] = useState('');
   const [goodWithChildren, setGoodWithChildren] = useState(false);

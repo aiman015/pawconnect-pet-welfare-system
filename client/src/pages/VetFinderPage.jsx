@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   CalendarCheck,
@@ -83,7 +83,13 @@ const VetFinderPage = () => {
   const [city, setCity] = useState('all');
   const [area, setArea] = useState('all');
   const [petType, setPetType] = useState('all');
-  const [emergencyOnly, setEmergencyOnly] = useState(false);
+  const [searchParams] = useSearchParams();
+  const emergencyParam = searchParams.get('emergency') === '1';
+  const [emergencyOnly, setEmergencyOnly] = useState(emergencyParam);
+  // Clicking "24/7 Vet Clinics" while already on this page still switches it on.
+  useEffect(() => {
+    if (emergencyParam) setEmergencyOnly(true);
+  }, [emergencyParam]);
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [sort, setSort] = useState('rating');
   const [page, setPage] = useState(1);
