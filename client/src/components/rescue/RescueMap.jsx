@@ -214,7 +214,9 @@ const RescueMap = ({
         >
           <Suspense
             fallback={
-              <div className="h-full w-full animate-pulse bg-surface-2" />
+              <div className="flex h-full w-full animate-pulse items-center justify-center bg-surface-2 text-xs font-bold text-ink-500">
+                Loading map…
+              </div>
             }
           >
             <GoogleRescueMap
