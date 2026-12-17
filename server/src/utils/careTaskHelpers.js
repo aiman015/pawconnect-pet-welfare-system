@@ -42,6 +42,15 @@ export const computeNextDueDate = (currentDueDate, frequency) => {
  */
 export const syncOverdueTasksForOwner = async (ownerId) => {
   const now = new Date();
+
+  // Clear leftover tasks of removed pets, and keep every pet's score current
+  // (vaccination status now comes from the records).
+  const ownerPets = await Pet.find({ owner: ownerId }).select('_id isActive');
+  const removedIds = ownerPets.filter((p) => !p.isActive).map((p) => p._id);
+  if (removedIds.length > 0) {
+    await CareTask.deleteMany({ pet: { $in: removedIds }, status: { $in: ['pending', 'overdue'] } });
+  }
+  await Promise.all(ownerPets.filter((p) => p.isActive).map((p) => syncPetCareStats(p._id)));
   const pendingTasks = await CareTask.find({
     owner: ownerId,
     status: 'pending',
@@ -63,6 +72,44 @@ export const syncOverdueTasksForOwner = async (ownerId) => {
       { _id: { $in: overdueIds } },
       { $set: { status: 'overdue' } }
     );
+  }
+
+  // A daily routine (feeding, water, walk) that was not done on an earlier day
+  // is simply missed: count it and move the task to today, so the overdue
+  // number only shows what is late today instead of growing every day.
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const staleDaily = await CareTask.find({
+    owner: ownerId,
+    frequency: 'daily',
+    status: { $in: ['pending', 'overdue'] },
+    dueDate: { $lt: todayStart },
+  }).select('_id pet dueDate time missedCount');
+
+  for (const task of staleDaily) {
+    const due = new Date(task.dueDate);
+    const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const daysMissed = Math.max(
+      1,
+      Math.round((todayStart.getTime() - dueDay.getTime()) / 86400000)
+    );
+    const today = new Date(todayStart);
+    today.setHours(12, 0, 0, 0);
+    const lateToday = combineDueDateTime(today, task.time).getTime() < now.getTime();
+    await CareTask.updateOne(
+      { _id: task._id },
+      {
+        $set: {
+          dueDate: today,
+          status: lateToday ? 'overdue' : 'pending',
+          lastMissedAt: task.dueDate,
+        },
+        $inc: { missedCount: daysMissed },
+      }
+    );
+    affectedPetIds.add(task.pet.toString());
+  }
+
+  if (affectedPetIds.size > 0) {
     await Promise.all(
       Array.from(affectedPetIds).map((petId) => syncPetCareStats(petId))
     );

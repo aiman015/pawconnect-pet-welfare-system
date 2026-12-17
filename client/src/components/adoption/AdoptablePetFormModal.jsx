@@ -1,5 +1,5 @@
 import { IMAGES } from '../../constants/images';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -68,16 +68,42 @@ const adoptableSchema = z.object({
   goodWithPets: z.boolean(),
 });
 
+// Private owners may only ask a small re-homing fee (stops pet selling).
+export const OWNER_FEE_CAP = 5000;
+
+// "2 years" / "8 months" from a date of birth, for filling the form from My Pets.
+const ageFromBirth = (dob) => {
+  if (!dob) return '';
+  const months = Math.floor((Date.now() - new Date(dob).getTime()) / (30.44 * 86400000));
+  if (!Number.isFinite(months) || months < 0) return '';
+  if (months < 1) return 'Newborn';
+  if (months < 24) return `${months} months`;
+  return `${Math.floor(months / 12)} years`;
+};
+
+// Pet profile vaccination status -> listing vaccination options.
+const LISTING_VACCINE = {
+  up_to_date: 'up_to_date',
+  due_soon: 'due_soon',
+  not_applicable: 'not_applicable',
+  overdue: 'partial',
+  unknown: 'partial',
+};
+
 const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
   const { user } = useAuth();
+  const isOwner = user?.role === 'owner';
   const [photos, setPhotos] = useState([]);
   const [photoError, setPhotoError] = useState('');
+  const [myPets, setMyPets] = useState([]);
+  const [sourcePetId, setSourcePetId] = useState('');
 
   const {
     register,
     handleSubmit,
     reset,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(adoptableSchema),
@@ -102,6 +128,33 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
     },
   });
 
+  // Owners can list one of their own pets; its profile fills the form.
+  useEffect(() => {
+    if (!isOpen || !isOwner) return;
+    api
+      .get('/pets')
+      .then((res) => setMyPets(res.data?.data?.pets || []))
+      .catch(() => setMyPets([]));
+  }, [isOpen, isOwner]);
+
+  const handlePickMyPet = (e) => {
+    const id = e.target.value;
+    setSourcePetId(id);
+    const pet = myPets.find((p) => (p._id || p.id) === id);
+    if (!pet) return;
+    const opts = { shouldValidate: true, shouldDirty: true };
+    setValue('name', pet.name || '', opts);
+    if (pet.species) setValue('species', pet.species, opts);
+    setValue('breed', pet.breed || '', opts);
+    if (['male', 'female'].includes(pet.gender)) setValue('gender', pet.gender, opts);
+    const age = ageFromBirth(pet.dateOfBirth);
+    if (age) setValue('age', age, opts);
+    setValue('vaccinationStatus', LISTING_VACCINE[pet.vaccinationStatus] || 'partial', opts);
+    const conditions = Array.isArray(pet.medicalConditions) ? pet.medicalConditions.filter(Boolean) : [];
+    setValue('healthStatus', conditions.length ? `Known conditions: ${conditions.join(', ')}` : 'Healthy & vet-checked', opts);
+    if (pet.specialCare) setValue('specialNeeds', pet.specialCare, opts);
+  };
+
   const handlePhotoAdd = (e) => {
     const files = Array.from(e.target.files || []);
     setPhotoError('');
@@ -123,6 +176,14 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
   };
 
   const onSubmit = async (values) => {
+    if (isOwner && Number(values.adoptionFee || 0) > OWNER_FEE_CAP) {
+      setError('adoptionFee', {
+        type: 'manual',
+        message: `A private re-homing fee can be at most Rs ${OWNER_FEE_CAP.toLocaleString()}.`,
+      });
+      toast.error(`Re-homing fee can be at most Rs ${OWNER_FEE_CAP.toLocaleString()}.`);
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append('name', values.name);
@@ -149,6 +210,7 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
       formData.append('personalityTraits', JSON.stringify(traits));
 
       photos.forEach((p) => formData.append('photos', p.file));
+      if (isOwner && sourcePetId) formData.append('sourcePet', sourcePetId);
 
       const res = await api.post('/adoptions', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -157,6 +219,7 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
       toast.success(res.data?.message || 'Pet listed for adoption!');
       reset();
       setPhotos([]);
+      setSourcePetId('');
       onCreated?.(res.data?.data?.pet);
       onClose?.();
     } catch (error) {
@@ -194,6 +257,23 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
       }
     >
       <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4" noValidate>
+        {isOwner && myPets.length > 0 && (
+          <div className="rounded-2xl border border-brand-500/20 bg-brand-50/50 p-4">
+            <Select
+              label="List one of my pets (optional)"
+              value={sourcePetId}
+              onChange={handlePickMyPet}
+              options={[
+                { value: '', label: 'A pet not in My Pets' },
+                ...myPets.map((p) => ({ value: p._id || p.id, label: `${p.name} (${p.species})` })),
+              ]}
+            />
+            <p className="mt-1.5 text-xs text-ink-700">
+              Fills the form from the pet&apos;s profile. When an adoption is approved, the pet
+              leaves your My Pets and its care reminders stop.
+            </p>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <Input
             label="Pet Name"
@@ -269,7 +349,7 @@ const AdoptablePetFormModal = ({ isOpen, onClose, onCreated }) => {
             {...register('energyLevel')}
           />
           <Input
-            label="Adoption Fee (PKR)"
+            label={isOwner ? `Re-homing Fee (PKR, max ${OWNER_FEE_CAP.toLocaleString()})` : 'Adoption Fee (PKR)'}
             type="number"
             min="0"
             step="1"

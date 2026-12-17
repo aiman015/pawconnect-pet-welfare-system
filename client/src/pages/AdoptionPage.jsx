@@ -56,6 +56,13 @@ const AdoptionPage = () => {
   const [goodWithChildren, setGoodWithChildren] = useState(false);
   const [goodWithPets, setGoodWithPets] = useState(false);
   const [sortBy, setSortBy] = useState('newest');
+  // Best matches first once preferences give scores, until the user picks a sort.
+  const [sortTouched, setSortTouched] = useState(false);
+  useEffect(() => {
+    if (!sortTouched && sortBy === 'newest' && pets.some((p) => typeof p.compatibilityScore === 'number')) {
+      setSortBy('score');
+    }
+  }, [pets, sortBy, sortTouched]);
   const [page, setPage] = useState(1);
 
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -148,7 +155,7 @@ const AdoptionPage = () => {
         imagePos="50% 35%"
         badge="Adoption &amp; Foster"
         title="Adopt or Foster a Companion"
-        subtitle="Match with rescued dogs, cats, rabbits, and birds suited to your home, schedule, and family."
+        subtitle="Find dogs, cats, rabbits and birds looking for a home that suits your schedule and family."
         actions={
           <>
         <div className="flex flex-wrap gap-2.5">
@@ -186,7 +193,7 @@ const AdoptionPage = () => {
         <Card padding="p-4" className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <Input
-              placeholder="Search name, breed, trait..."
+              placeholder="Search pets"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -304,6 +311,7 @@ const AdoptionPage = () => {
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
+                    setSortTouched(true);
                     setPage(1);
                   }}
                   className="rounded-lg border border-ink-700/20 bg-ivory px-2.5 py-1 text-xs"
@@ -316,7 +324,7 @@ const AdoptionPage = () => {
           </div>
           {listingType !== 'all' && (
             <p className="mt-2 text-[11px] font-semibold text-ink-500">
-              Pets marked &ldquo;Adopt / Foster&rdquo; can be either, so they show
+              Pets marked &ldquo;Adoption &amp; Foster&rdquo; can be either, so they show
               under both choices. You pick adopt or foster when you send a request.
             </p>
           )}
@@ -387,7 +395,7 @@ const AdoptionPage = () => {
                         {pet.species}
                       </Badge>
                       <Badge variant="subtle" size="sm" className="capitalize">
-                        {pet.listingType === 'both' ? 'Adopt / Foster' : pet.listingType}
+                        {pet.listingType === 'both' ? 'Adoption & Foster' : pet.listingType === 'adoption' ? 'Adoption only' : 'Foster only'}
                       </Badge>
                     </div>
                     {compatScore !== undefined && (

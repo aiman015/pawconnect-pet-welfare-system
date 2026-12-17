@@ -3,6 +3,7 @@ import { body } from 'express-validator';
 import {
   createAppointment,
   getClinicAppointments,
+  getAppointmentById,
   getClinicAvailableSlots,
   getMyAppointments,
   updateAppointmentStatus,
@@ -25,6 +26,7 @@ router.post(
     body('clinic').notEmpty().withMessage('Clinic is required.'),
     body('date').isISO8601().withMessage('Valid appointment date is required.'),
     body('time').trim().notEmpty().withMessage('Appointment time is required.'),
+    body('adoptablePet').optional({ checkFalsy: true }).isMongoId().withMessage('Invalid adoptable pet.'),
     body('reason')
       .trim()
       .notEmpty()
@@ -42,6 +44,8 @@ router.get(
   authorizeRoles('vet', 'admin'),
   getClinicAppointments
 );
+
+router.get('/:id', validateObjectId('id'), getAppointmentById);
 
 router.patch(
   '/:id/status',

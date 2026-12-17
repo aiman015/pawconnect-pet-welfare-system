@@ -290,6 +290,32 @@ export const getTaskStats = asyncHandler(async (req, res) => {
   const completionPercent =
     total > 0 ? Math.round((completed / total) * 100) : 0;
 
+  // Today's and this week's picture, which is what an owner actually checks.
+  const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+  const [todayTotal, todayCompleted, weekTotal, weekCompleted, missedAgg] =
+    await Promise.all([
+      CareTask.countDocuments({ owner: req.user._id, dueDate: { $gte: todayStart, $lte: todayEnd } }),
+      CareTask.countDocuments({ owner: req.user._id, status: 'completed', dueDate: { $gte: todayStart, $lte: todayEnd } }),
+      CareTask.countDocuments({ owner: req.user._id, dueDate: { $gte: weekStart, $lte: todayEnd } }),
+      CareTask.countDocuments({ owner: req.user._id, status: 'completed', dueDate: { $gte: weekStart, $lte: todayEnd } }),
+      CareTask.aggregate([
+        { $match: { owner: req.user._id, lastMissedAt: { $gte: weekStart } } },
+        { $group: { _id: null, missed: { $sum: '$missedCount' } } },
+      ]),
+    ]);
+  const dueToday = todayTotal - todayCompleted;
+  // Pending tasks from tomorrow to the end of the next 7 days (today not counted twice).
+  const laterThisWeek = await CareTask.countDocuments({
+    owner: req.user._id,
+    status: 'pending',
+    dueDate: { $gt: todayEnd, $lte: next7End },
+  });
+  const todayPercent =
+    todayTotal > 0 ? Math.round((todayCompleted / todayTotal) * 100) : null;
+  const weekPercent =
+    weekTotal > 0 ? Math.round((weekCompleted / weekTotal) * 100) : 0;
+
   return apiSuccess(
     res,
     {
@@ -300,6 +326,15 @@ export const getTaskStats = asyncHandler(async (req, res) => {
         upcoming,
         total,
         completionPercent,
+        dueToday,
+        laterThisWeek,
+        todayTotal,
+        todayCompleted,
+        todayPercent,
+        weekTotal,
+        weekCompleted,
+        weekPercent,
+        missedThisWeek: missedAgg[0]?.missed || 0,
       },
       pets,
     },

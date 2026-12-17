@@ -26,10 +26,9 @@ const VACCINATION_CHIP = {
 };
 
 const PetCard = ({ pet, onEdit, onDelete }) => {
-  const photoUrl =
-    resolveMediaUrl(pet.photo) ||
-    SPECIES_FALLBACK_IMAGE[pet.species] ||
-    IMAGES.PLACEHOLDER;
+  // No saved photo: show the plain placeholder (same as the details page),
+  // not a stock picture that looks like a real photo of this pet.
+  const photoUrl = resolveMediaUrl(pet.photo) || IMAGES.PLACEHOLDER;
 
   const vaccineChip =
     VACCINATION_CHIP[pet.vaccinationStatus] || VACCINATION_CHIP.unknown;
@@ -68,6 +67,11 @@ const PetCard = ({ pet, onEdit, onDelete }) => {
             <p className="mt-0.5 truncate text-xs font-bold text-ink-700">
               {pet.breed || 'Companion'} · {pet.age || 'Age unset'}
             </p>
+            {pet.sharedFrom && (
+              <p className="mt-1 truncate text-[11px] font-bold text-brand-500">
+                From your Pet Owner account: {pet.sharedFrom.name}
+              </p>
+            )}
             <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-surface-2/80 px-2.5 py-1 text-xs font-bold text-ink-900">
               <CalendarClock className="h-3.5 w-3.5 text-brand-500" />
               <span>
@@ -95,24 +99,28 @@ const PetCard = ({ pet, onEdit, onDelete }) => {
               Details
             </Button>
           </Link>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onEdit?.(pet)}
-            aria-label={`Edit ${pet.name}`}
-            leftIcon={<Edit3 className="h-3.5 w-3.5" />}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onDelete?.(pet)}
-            aria-label={`Delete ${pet.name}`}
-            className="text-danger hover:bg-danger-50 hover:text-danger"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          {onEdit && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(pet)}
+              aria-label={`Edit ${pet.name}`}
+              leftIcon={<Edit3 className="h-3.5 w-3.5" />}
+            >
+              Edit
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDelete(pet)}
+              aria-label={`Delete ${pet.name}`}
+              className="text-danger hover:bg-danger-50 hover:text-danger"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       </div>
     </Card>

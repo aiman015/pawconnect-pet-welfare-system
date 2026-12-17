@@ -149,6 +149,8 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false }) =>
           <ClinicPhoto
             clinic={clinic}
             loading={priority ? 'eager' : 'lazy'}
+            width={360}
+            height={270}
             className="h-40 w-full rounded-xl sm:h-32"
             fallback={<ClinicBadge clinic={clinic} className="h-40 w-full sm:h-32" />}
           />

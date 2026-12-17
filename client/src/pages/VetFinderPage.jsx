@@ -416,7 +416,7 @@ const VetFinderPage = () => {
                   key={clinic._id}
                   clinic={clinic}
                   onBook={setBookingClinic}
-                  priority={index < 2}
+                  priority={index < 4}
                 />
               ))}
               <Pagination

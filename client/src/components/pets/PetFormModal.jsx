@@ -352,20 +352,31 @@ const PetFormModal = ({ isOpen, onClose, initialPet = null, onSaved }) => {
 
       let savedPet = res.data.data.pet;
 
-      if (photoFile instanceof File) {
-        const formData = new FormData();
-        formData.append('photo', photoFile);
-        const photoRes = await api.post(
-          `/pets/${savedPet._id || savedPet.id}/photo`,
-          formData,
-          { headers: { 'Content-Type': 'multipart/form-data' } }
+      // The pet is saved now. A photo problem is shown, but never hides that
+      // the profile itself was saved (and never creates the pet twice).
+      try {
+        if (photoFile instanceof File) {
+          const formData = new FormData();
+          formData.append('photo', photoFile, photoFile.name || 'photo.jpg');
+          const photoRes = await api.post(
+            `/pets/${savedPet._id || savedPet.id}/photo`,
+            formData,
+            { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 }
+          );
+          savedPet = photoRes.data.data.pet;
+        } else if (isEditing && photoRemoved && savedPet.photo) {
+          const removeRes = await api.delete(
+            `/pets/${savedPet._id || savedPet.id}/photo`
+          );
+          savedPet = removeRes.data.data.pet;
+        }
+      } catch (photoError) {
+        toast.error(
+          `${savedPet.name} was saved, but the photo was not: ${getFriendlyErrorMessage(photoError)}`
         );
-        savedPet = photoRes.data.data.pet;
-      } else if (isEditing && photoRemoved && savedPet.photo) {
-        const removeRes = await api.delete(
-          `/pets/${savedPet._id || savedPet.id}/photo`
-        );
-        savedPet = removeRes.data.data.pet;
+        onSaved?.(savedPet, isEditing);
+        onClose?.();
+        return;
       }
 
       toast.success(
