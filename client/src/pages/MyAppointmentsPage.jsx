@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Calendar, Clock, MapPin, Phone, Stethoscope, XCircle } from 'lucide-react';
+import { Calendar, Clock, Eye, MapPin, Phone, Stethoscope, XCircle } from 'lucide-react';
 import api from '../api/axios';
 import PageBanner from '../components/layout/PageBanner';
 import { IMAGES } from '../constants/images';
@@ -15,16 +15,11 @@ import {
   ErrorState,
   SkeletonCard,
 } from '../components/ui';
+import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
+import usePolling from '../hooks/usePolling';
+import { getAppointmentPetName, getAppointmentStatus } from '../utils/appointmentStatus';
 import { formatDate } from '../utils/formatters';
 import { getFriendlyErrorMessage } from '../utils/validators';
-
-const STATUS_BADGE = {
-  pending: { label: 'Pending', variant: 'upcoming' },
-  confirmed: { label: 'Confirmed', variant: 'done' },
-  rejected: { label: 'Declined', variant: 'danger' },
-  completed: { label: 'Completed', variant: 'success' },
-  cancelled: { label: 'Cancelled', variant: 'default' },
-};
 
 const MyAppointmentsPage = () => {
   const navigate = useNavigate();
@@ -33,6 +28,7 @@ const MyAppointmentsPage = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [cancellingItem, setCancellingItem] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const [detailId, setDetailId] = useState(null);
 
   const fetchAppointments = useCallback(async () => {
     setLoading(true);
@@ -50,6 +46,17 @@ const MyAppointmentsPage = () => {
   useEffect(() => {
     fetchAppointments();
   }, [fetchAppointments]);
+
+  // Pick up a clinic's approval / rejection without a manual refresh
+  const refreshSilently = useCallback(async () => {
+    try {
+      const res = await api.get('/appointments/my');
+      setAppointments(res.data?.data?.appointments || []);
+    } catch {
+      /* keep what is on screen */
+    }
+  }, []);
+  usePolling(refreshSilently, 30000);
 
   const handleCancel = async () => {
     if (!cancellingItem) return;
@@ -110,7 +117,8 @@ const MyAppointmentsPage = () => {
       ) : (
         <div className="space-y-4">
           {appointments.map((appt) => {
-            const st = STATUS_BADGE[appt.status] || STATUS_BADGE.pending;
+            const st = getAppointmentStatus(appt.status);
+            const petName = getAppointmentPetName(appt);
             const canCancel = ['pending', 'confirmed'].includes(appt.status);
 
             return (
@@ -121,27 +129,27 @@ const MyAppointmentsPage = () => {
                       <Badge variant={st.variant} dot>
                         {st.label}
                       </Badge>
-                      {appt.pet?.name && (
+                      {petName && (
                         <Badge variant="brand" size="sm">
-                          Pet: {appt.pet.name}
+                          Pet: {petName}
                         </Badge>
                       )}
                     </div>
 
                     <Link
                       to={`/vets/${appt.clinic?._id}`}
-                      className="block font-display text-xl font-bold text-ink-900 hover:text-brand-500"
+                      className="block font-display text-xl font-bold text-ink-900 hover:bg-brand-500"
                     >
                       {appt.clinic?.name || 'Veterinary Clinic'}
                     </Link>
 
                     <div className="flex flex-wrap gap-4 text-xs font-bold text-ink-700">
                       <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 text-brand-500" />
+                        <Calendar className="h-3.5 w-3.5 bg-brand-500" />
                         {formatDate(appt.date)}
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 text-accent-500" />
+                        <Clock className="h-3.5 w-3.5 bg-accent-500" />
                         {appt.time}
                       </span>
                       <span>Doctor: {appt.doctor}</span>
@@ -153,7 +161,7 @@ const MyAppointmentsPage = () => {
 
                     {appt.clinic?.address && (
                       <p className="flex items-center gap-1.5 text-xs text-ink-700">
-                        <MapPin className="h-3.5 w-3.5 text-brand-500" />
+                        <MapPin className="h-3.5 w-3.5 bg-brand-500" />
                         {appt.clinic.address}
                       </p>
                     )}
@@ -166,6 +174,14 @@ const MyAppointmentsPage = () => {
                   </div>
 
                   <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setDetailId(appt._id)}
+                      leftIcon={<Eye className="h-3.5 w-3.5" />}
+                    >
+                      View details
+                    </Button>
                     {appt.clinic?.phone && (
                       <a href={`tel:${appt.clinic.phone}`}>
                         <Button
@@ -195,6 +211,12 @@ const MyAppointmentsPage = () => {
           })}
         </div>
       )}
+
+      <AppointmentDetailModal
+        appointmentId={detailId}
+        isOpen={Boolean(detailId)}
+        onClose={() => setDetailId(null)}
+      />
 
       <ConfirmDialog
         isOpen={Boolean(cancellingItem)}

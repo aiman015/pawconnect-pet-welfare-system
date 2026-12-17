@@ -27,6 +27,7 @@ const ReportContentButton = ({
   const [reason, setReason] = useState('misleading');
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [detailsError, setDetailsError] = useState('');
 
   const handleOpen = () => {
     if (!isAuthenticated) {
@@ -38,6 +39,11 @@ const ReportContentButton = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (reason === 'other' && details.trim().length < 10) {
+      setDetailsError('Please describe the problem (at least 10 characters) when choosing "Other".');
+      return;
+    }
+    setDetailsError('');
     setSubmitting(true);
     try {
       const { data } = await api.post('/flags', {
@@ -48,7 +54,8 @@ const ReportContentButton = ({
         details,
       });
       toast.success(
-        data.message || 'Report submitted for administrator review.'
+        data.message ||
+          'Report submitted. You can follow its status under "My Reports" on your dashboard.'
       );
       setOpen(false);
       setDetails('');
@@ -90,7 +97,11 @@ const ReportContentButton = ({
             label="Additional Details (Optional)"
             rows={3}
             value={details}
-            onChange={(e) => setDetails(e.target.value)}
+            onChange={(e) => {
+              setDetails(e.target.value);
+              if (detailsError) setDetailsError('');
+            }}
+            error={detailsError}
             placeholder="Share why this post may need moderator attention..."
           />
           <div className="flex justify-end gap-2.5">

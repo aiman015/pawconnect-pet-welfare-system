@@ -11,7 +11,6 @@ import { Button, Input, Modal, Select, Textarea } from '../ui';
 import { useAuth } from '../../hooks/useAuth';
 import {
   applyServerErrors,
-  formatTime12h,
   getFriendlyErrorMessage,
 } from '../../utils/validators';
 
@@ -30,6 +29,7 @@ const isPastSlot = (date, time) => {
 
 const appointmentSchema = z.object({
   pet: z.string().optional(),
+  adoptablePet: z.string().optional(),
   doctor: z.string().optional(),
   date: z.string().min(1, 'Please choose an appointment date'),
   time: z.string().min(1, 'Please select a preferred time'),
@@ -46,6 +46,8 @@ const appointmentSchema = z.object({
 const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
   const { isAuthenticated } = useAuth();
   const [pets, setPets] = useState([]);
+  // Pets the user has applied to adopt/foster: lets adopters book a vet visit for them
+  const [appliedPets, setAppliedPets] = useState([]);
   const [slots, setSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [isClinicClosedDay, setIsClinicClosedDay] = useState(false);
@@ -62,6 +64,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
     resolver: zodResolver(appointmentSchema),
     defaultValues: {
       pet: '',
+      adoptablePet: '',
       doctor: 'Any Available Doctor',
       date: tomorrow(),
       time: '11:00',
@@ -86,6 +89,26 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
       })
       .catch(() => {});
   }, [isOpen, isAuthenticated, clinic, reset]);
+
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated) return;
+    api
+      .get('/adoptions/requests/mine')
+      .then((res) => {
+        const seen = new Set();
+        const list = [];
+        (res.data?.data?.requests || [])
+          .filter((r) => ['pending', 'approved'].includes(r.status) && r.pet?._id)
+          .forEach((r) => {
+            if (!seen.has(r.pet._id)) {
+              seen.add(r.pet._id);
+              list.push({ _id: r.pet._id, name: r.pet.name, species: r.pet.species });
+            }
+          });
+        setAppliedPets(list);
+      })
+      .catch(() => setAppliedPets([]));
+  }, [isOpen, isAuthenticated]);
 
   const selectedDoctor = watch('doctor');
   const selectedDate = watch('date');
@@ -129,6 +152,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
         clinic: clinic._id,
         doctor: values.doctor || 'Any Available Doctor',
         pet: values.pet || undefined,
+        adoptablePet: values.adoptablePet || undefined,
         date: values.date,
         time: values.time,
         reason: values.reason,
@@ -148,7 +172,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
   if (!isAuthenticated) {
     return (
       <Modal
-        image={IMAGES.VET_CHECKUP}
+        image={IMAGES.HOSPITAL}
         eyebrow="Veterinary visit"
         isOpen={isOpen}
         onClose={onClose}
@@ -184,7 +208,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
 
   return (
     <Modal
-      image={IMAGES.VET_CHECKUP}
+      image={IMAGES.VET_PUPPY}
       eyebrow="Veterinary visit"
       isOpen={isOpen}
       onClose={onClose}
@@ -207,13 +231,6 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        {clinic && !clinic.isVerified && (
-          <p className="rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-2 text-xs font-semibold leading-relaxed text-[#5C4310] dark:bg-accent-500/15 dark:text-accent-500">
-            This clinic has not joined PawConnect yet, so your request is a
-            reminder in your account. Please also call or message the clinic to
-            confirm the visit.
-          </p>
-        )}
         {pets.length > 0 && (
           <Select
             label="Select Pet"
@@ -225,6 +242,20 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
               })),
             ]}
             {...register('pet')}
+          />
+        )}
+
+        {appliedPets.length > 0 && (
+          <Select
+            label="Pet you are adopting / fostering"
+            options={[
+              { value: '', label: 'Not for a specific listing' },
+              ...appliedPets.map((p) => ({
+                value: p._id,
+                label: `${p.name}${p.species ? ` (${p.species})` : ''}`,
+              })),
+            ]}
+            {...register('adoptablePet')}
           />
         )}
 
@@ -257,7 +288,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
             ) : slots.length === 0 ? (
               <p className="text-xs text-ink-700">No slots available for this date.</p>
             ) : (
-              <div className="grid grid-cols-3 gap-2 min-[420px]:grid-cols-4 sm:grid-cols-5">
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
                 {slots.map((slot) => {
                   const isSelected = selectedTime === slot.time;
                   const unavailable =
@@ -273,13 +304,13 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
                       }
                       className={`rounded-xl border px-2 py-2 text-xs font-extrabold transition ${
                         unavailable
-                          ? 'cursor-not-allowed border-ink-700/10 bg-ink-700/5 text-ink-700/50 line-through'
+                                                    ? 'cursor-not-allowed border-ink-700/10 bg-surface-2/50 text-ink-700/45 line-through'
                           : isSelected
                           ? 'border-brand-500 bg-brand-500 text-white shadow-xs'
-                          : 'border-ink-700/20 bg-white text-[#15221B] hover:border-brand-500 hover:bg-brand-50 dark:bg-white/10 dark:text-white dark:hover:bg-brand-500/25'
+                          : 'border-ink-700/15 bg-white text-ink-900 hover:border-brand-500 hover:bg-brand-50'
                       }`}
                     >
-                      {formatTime12h(slot.time)}
+                      {slot.time}
                     </button>
                   );
                 })}

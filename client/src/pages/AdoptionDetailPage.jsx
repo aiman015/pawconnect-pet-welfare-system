@@ -18,6 +18,7 @@ import SafeImage from '../components/common/SafeImage';
 import ReportContentButton from '../components/common/ReportContentButton';
 import WellnessRing from '../components/pets/WellnessRing';
 import AdoptionPreferencesModal from '../components/adoption/AdoptionPreferencesModal';
+import AdoptionApplicationModal from '../components/adoption/AdoptionApplicationModal';
 import {
   Badge,
   Button,
@@ -26,14 +27,12 @@ import {
   CardHeader,
   ConfirmDialog,
   ErrorState,
-  Modal,
   Skeleton,
-  Textarea,
 } from '../components/ui';
 import { IMAGES } from '../constants/images';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../context/NotificationContext';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { getFriendlyErrorMessage } from '../utils/validators';
 
@@ -48,8 +47,8 @@ const AdoptionDetailPage = () => {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [requestType, setRequestType] = useState(null); // 'adopt' | 'foster' | null
-  const [message, setMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [myRequest, setMyRequest] = useState(null); // this adopter's latest application for this pet
+  const [withdrawing, setWithdrawing] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [closeStatus, setCloseStatus] = useState(null); // 'adopted' | 'fostered' | 'withdrawn' | null
   const [closing, setClosing] = useState(false);
@@ -80,41 +79,46 @@ const AdoptionDetailPage = () => {
     setRequestType(type);
   };
 
-  const trimmedMessage = message.trim();
-  const messageError = !trimmedMessage
-    ? 'Please write a short message to the shelter.'
-    : trimmedMessage.length < 20
-    ? `Please write at least 20 characters (${trimmedMessage.length}/20).`
-    : trimmedMessage.length > 1000
-    ? 'Message cannot exceed 1000 characters.'
-    : '';
-  const [messageTouched, setMessageTouched] = useState(false);
-
-  const handleSubmitRequest = async (e) => {
-    e?.preventDefault?.();
-    setMessageTouched(true);
-    if (messageError) {
-      toast.error(messageError);
+  // The adopter's own application for this pet (any status, newest first)
+  const fetchMyRequest = useCallback(async () => {
+    if (!isAuthenticated) {
+      setMyRequest(null);
       return;
     }
-    setSubmitting(true);
     try {
-      const res = await api.post(`/adoptions/${id}/request`, {
-        type: requestType,
-        message: trimmedMessage,
-        preferences: user?.adoptionPreferences || {},
-      });
-      toast.success(
-        res.data?.message || 'Application submitted!'
+      const res = await api.get('/adoptions/requests/mine');
+      const mine = (res.data?.data?.requests || []).filter(
+        (r) => String(r.pet?._id || r.pet) === String(id)
       );
-      setRequestType(null);
-      setMessage('');
-      setMessageTouched(false);
+      setMyRequest(mine[0] || null);
+    } catch {
+      setMyRequest(null);
+    }
+  }, [id, isAuthenticated]);
+
+  useEffect(() => {
+    fetchMyRequest();
+  }, [fetchMyRequest]);
+
+  const handleApplicationSubmitted = () => {
+    fetchMyRequest();
+    refreshNotifications();
+  };
+
+  const handleWithdraw = async () => {
+    if (!myRequest) return;
+    setWithdrawing(true);
+    try {
+      await api.patch(`/adoptions/requests/${myRequest._id}/status`, {
+        status: 'withdrawn',
+      });
+      toast.success('Your application was withdrawn.');
+      await fetchMyRequest();
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
     } finally {
-      setSubmitting(false);
+      setWithdrawing(false);
     }
   };
 
@@ -150,11 +154,13 @@ const AdoptionDetailPage = () => {
     );
   }
 
-  const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER;
+  const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION;
   const isAvailable = pet.status === 'available';
     const isOwnListing =
     user && (pet.postedBy?._id === user._id || pet.postedBy === user._id);
   const hasScore = typeof pet.compatibilityScore === 'number';
+  const hasActiveRequest =
+    myRequest && ['pending', 'approved'].includes(myRequest.status);
 
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
@@ -264,7 +270,26 @@ const AdoptionDetailPage = () => {
             </div>
 
             <div className="flex flex-wrap gap-3 border-t border-ink-700/10 pt-5">
-              {isAvailable && !isOwnListing ? (
+              {isAvailable && !isOwnListing && hasActiveRequest ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2/60 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-extrabold text-ink-900">
+                      You applied to {myRequest.type === 'foster' ? 'foster' : 'adopt'} {pet.name}
+                    </p>
+                    <p className="text-xs text-ink-500">
+                      Submitted {formatDate(myRequest.createdAt)}
+                    </p>
+                  </div>
+                  <Badge variant={myRequest.status === 'approved' ? 'success' : 'accent'} className="capitalize">
+                    {myRequest.status}
+                  </Badge>
+                  {myRequest.status === 'pending' && (
+                    <Button size="sm" variant="outline" loading={withdrawing} onClick={handleWithdraw}>
+                      Withdraw application
+                    </Button>
+                  )}
+                </div>
+              ) : isAvailable && !isOwnListing ? (
                 <>
                   {(pet.listingType === 'adoption' ||
                     pet.listingType === 'both') && (
@@ -290,7 +315,12 @@ const AdoptionDetailPage = () => {
                 </>
               ) : isOwnListing ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="accent">Your Shelter / Rescue Listing</Badge>
+                  <Badge variant="accent">Your Listing</Badge>
+                  <Link to="/dashboard">
+                    <Button size="sm" variant="ghost">
+                      View applications
+                    </Button>
+                  </Link>
                   {['available', 'pending'].includes(pet.status) ? (
                     <>
                       <Button
@@ -492,48 +522,16 @@ const AdoptionDetailPage = () => {
         </Card>
       </div>
 
-      {/* Request Adoption/Foster Modal */}
-      <Modal
-        image={IMAGES.FAMILY_PARK}
-        eyebrow="Adoption request"
+      {/* Request Adoption/Foster Modal (validated on client AND server) */}
+      <AdoptionApplicationModal
         isOpen={Boolean(requestType)}
         onClose={() => setRequestType(null)}
-        size="md"
-        title={
-          requestType === 'foster'
-            ? `Apply to Foster ${pet.name}`
-            : `Apply to Adopt ${pet.name}`
-        }
-                subtitle={
-          hasScore
-            ? `Your compatibility score (${pet.compatibilityScore}%) will be shared with the shelter`
-            : 'Tip: complete your preferences so the shelter can see your match score'
-        }
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setRequestType(null)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmitRequest} loading={submitting}>
-              {submitting ? 'Submitting…' : 'Submit Application'}
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={handleSubmitRequest} className="space-y-4" noValidate>
-          <Textarea
-            label="Tell the shelter about your home & why you'd love to welcome this pet"
-            required
-            rows={4}
-            maxLength={1000}
-            value={message}
-            error={messageTouched ? messageError : ''}
-            onBlur={() => setMessageTouched(true)}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Share your daily routine, family members, and previous pet experience..."
-          />
-        </form>
-      </Modal>
+        pet={pet}
+        type={requestType}
+        user={user}
+        compatibilityScore={hasScore ? pet.compatibilityScore : undefined}
+        onSubmitted={handleApplicationSubmitted}
+      />
 
       <AdoptionPreferencesModal
         isOpen={prefsOpen}

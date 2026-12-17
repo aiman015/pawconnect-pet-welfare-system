@@ -4,21 +4,29 @@ import toast from 'react-hot-toast';
 import {
   ArrowRight,
   Award,
+  CalendarHeart,
   Check,
   CheckCircle2,
   Clock,
   Heart,
+  HeartHandshake,
   MapPin,
   Plus,
   Settings,
   Siren,
+  Sparkles,
   Stethoscope,
   Syringe,
+  Users,
   X,
 } from 'lucide-react';
 import api from '../api/axios';
 import AdoptablePetFormModal from '../components/adoption/AdoptablePetFormModal';
 import AdoptionPreferencesModal from '../components/adoption/AdoptionPreferencesModal';
+import ReceivedApplicationsPanel from '../components/adoption/ReceivedApplicationsPanel';
+import MyAppointmentsSection from '../components/appointments/MyAppointmentsSection';
+import MyReportsCard from '../components/reports/MyReportsCard';
+import ReportsAboutMyContentCard from '../components/reports/ReportsAboutMyContentCard';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
 import PageHeader from '../components/layout/PageHeader';
@@ -40,12 +48,10 @@ import { IMAGES } from '../constants/images';
 import { ROLE_DASHBOARD_VIEWS } from '../data/roleDashboardConfig';
 import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../hooks/useAuth';
+import usePolling from '../hooks/usePolling';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
-import {
-  formatTime12h,
-  getFriendlyErrorMessage,
-} from '../utils/validators';
+import { getFriendlyErrorMessage } from '../utils/validators';
 import AdminDashboardPage from './AdminDashboardPage';
 
 const getTimeGreeting = () => {
@@ -118,6 +124,10 @@ const DashboardHomePage = () => {
   const [recommendedPets, setRecommendedPets] = useState([]);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
 
+  // Owners can list pets for adoption too: their received applications + post modal
+  const [ownerReceivedRequests, setOwnerReceivedRequests] = useState([]);
+  const [ownerPostOpen, setOwnerPostOpen] = useState(false);
+
   const [shelterLoading, setShelterLoading] = useState(isShelter);
   const [shelterError, setShelterError] = useState('');
   const [shelterPets, setShelterPets] = useState([]);
@@ -156,6 +166,12 @@ const DashboardHomePage = () => {
       setOwnerPets(statsRes.data?.data?.pets || []);
       setOwnerTasks(tasksRes.data?.data?.tasks || []);
       setOwnerAppointments(apptRes.data?.data?.appointments || []);
+      try {
+        const recvRes = await api.get('/adoptions/requests/received');
+        setOwnerReceivedRequests(recvRes.data?.data?.requests || []);
+      } catch {
+        setOwnerReceivedRequests([]);
+      }
     } catch (error) {
       setOwnerError(getFriendlyErrorMessage(error));
     } finally {
@@ -194,6 +210,22 @@ const DashboardHomePage = () => {
       setAdopterLoading(false);
     }
   }, [isAdopter]);
+
+  // Background refresh (no skeleton flicker) so statuses changed by owners/vets show up
+  const refreshAdopterSilently = useCallback(async () => {
+    if (!isAdopter) return;
+    try {
+      const [reqRes, recRes] = await Promise.all([
+        api.get('/adoptions/requests/mine'),
+        api.get('/adoptions/recommended'),
+      ]);
+      setMyRequests(reqRes.data?.data?.requests || []);
+      setRecommendedPets(recRes.data?.data?.pets || []);
+    } catch {
+      /* keep last known data */
+    }
+  }, [isAdopter]);
+  usePolling(refreshAdopterSilently, 30000, isAdopter);
 
   const fetchShelterDashboard = useCallback(async () => {
     if (!isShelter) return;
@@ -346,6 +378,7 @@ const DashboardHomePage = () => {
       toast.success(`Request marked as ${status}.`);
       await fetchShelterDashboard();
       await fetchAdopterDashboard();
+      await fetchOwnerDashboard();
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
@@ -467,27 +500,50 @@ const DashboardHomePage = () => {
     }
 
     if (!isOwner || !ownerStats) return view.stats;
-    // Overdue = late care tasks + vaccines whose next due date has passed.
     const lateTasks = ownerStats.overdue || 0;
-    const lateVaccines = upcomingVaccinations.filter((v) => v.isOverdue).length;
-    const overdueTotal = lateTasks + lateVaccines;
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     return [
       { ...view.stats[0], value: ownerPets.length, note: 'Active pet profiles' },
-      { ...view.stats[1], value: ownerStats.upcoming || 0, note: `${ownerStats.pending || 0} pending` },
-      { ...view.stats[2], value: `${ownerStats.completionPercent || 0}%`, note: `${ownerStats.completed || 0} done` },
+      // Tasks still to do today (late ones included); the rest of the week as a note.
+      {
+        ...view.stats[1],
+        label: 'Due Today',
+        value: ownerStats.dueToday ?? 0,
+        note:
+          ownerStats.todayTotal > 0 && ownerStats.dueToday === 0
+            ? 'All done for today!'
+            : `${ownerStats.laterThisWeek ?? ownerStats.upcoming ?? 0} more this week`,
+      },
+      // Progress for today; on a day with no tasks, the last 7 days.
+      ownerStats.todayPercent !== null && ownerStats.todayPercent !== undefined
+        ? {
+            ...view.stats[2],
+            label: 'Done Today',
+            value: `${ownerStats.todayPercent}%`,
+            note: `${ownerStats.todayCompleted} of ${ownerStats.todayTotal} tasks`,
+          }
+        : {
+            ...view.stats[2],
+            label: 'Done This Week',
+            value: `${ownerStats.weekPercent ?? 0}%`,
+            note: `${ownerStats.weekCompleted || 0} of ${ownerStats.weekTotal || 0} tasks`,
+          },
+      // Only what is late today; missed daily routines from earlier days move to today.
       {
         ...view.stats[3],
-        value: overdueTotal,
+        label: 'Overdue',
+        value: lateTasks,
         note:
-          overdueTotal > 0
-            ? `${plural(lateTasks, 'task')} · ${plural(lateVaccines, 'vaccine')}`
+          lateTasks > 0
+            ? `${plural(lateTasks, 'task')} late`
+            : ownerStats.missedThisWeek > 0
+            ? `${plural(ownerStats.missedThisWeek, 'routine')} missed this week`
             : 'All caught up!',
       },
     ];
   }, [
     isOwner, isRescuer, isAdopter, isShelter, isDonor, isVolunteer, isVet,
-    ownerStats, ownerPets.length, upcomingVaccinations, allRescues, myAssignedRescues.length, rescuerLoading,
+    ownerStats, ownerPets.length, allRescues, myAssignedRescues.length, rescuerLoading,
     recommendedPets, myRequests.length, adopterLoading,
     shelterPets, receivedRequests, shelterCampaigns, shelterLoading,
     vetClinics, vetAppointments, vetLoading,
@@ -496,7 +552,7 @@ const DashboardHomePage = () => {
   ]);
 
   const activeChecklistTasks = useMemo(
-    () => ownerTasks.filter((t) => t.status !== 'completed').slice(0, 5),
+    () => ownerTasks.filter((t) => t.status !== 'completed').slice(0, 8),
     [ownerTasks]
   );
 
@@ -508,7 +564,7 @@ const DashboardHomePage = () => {
     <PageTransition className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/* Greeting & Quick Actions Header */}
       <PageHeader
-        image={IMAGES.HERO_DOG_WALK}
+        image={IMAGES.PACK_BANNER}
         imagePos="50% 50%"
         banner
         badge={view.badge}
@@ -562,9 +618,9 @@ const DashboardHomePage = () => {
           <ErrorState message={ownerError} onRetry={fetchOwnerDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left: care checklist (stretches to the same height as the right side) */}
-            <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
-              <Card className="flex flex-1 flex-col">
+            {/* Left Bento Span 7: Today's Tasks & Pet Profiles */}
+            <div className="min-w-0 space-y-6 lg:col-span-7 flex flex-col">
+              <Card className="flex-1">
                 <CardHeader>
                   <div>
                     <h2 className="font-display text-xl font-bold text-ink-900">
@@ -575,7 +631,7 @@ const DashboardHomePage = () => {
                     </p>
                   </div>
                   <Link to="/care-planner">
-                    <Button size="xs" variant="outline" className="whitespace-nowrap">Open Planner</Button>
+                    <Button size="xs" variant="outline">Open Planner</Button>
                   </Link>
                 </CardHeader>
                 <CardBody className="space-y-2.5">
@@ -609,7 +665,7 @@ const DashboardHomePage = () => {
                                 {task.title}
                               </p>
                               <p className="truncate text-xs text-ink-500">
-                                {task.pet?.name || 'Pet'} · {formatDate(task.dueDate)} · {formatTime12h(task.time || '09:00')}
+                                {task.pet?.name || 'Pet'} · {formatDate(task.dueDate)} · {task.time || '09:00'}
                               </p>
                             </div>
                           </div>
@@ -626,7 +682,7 @@ const DashboardHomePage = () => {
             </div>
 
             {/* Right Bento Span 5: Vaccines & Vet Appointments */}
-            <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
+            <div className="min-w-0 space-y-6 lg:col-span-5">
               <Card>
                 <CardHeader>
                   <h2 className="font-display text-lg font-bold text-ink-900">
@@ -663,7 +719,7 @@ const DashboardHomePage = () => {
                 </CardBody>
               </Card>
 
-              <Card className="flex-1">
+              <Card>
                 <CardHeader>
                   <h2 className="font-display text-lg font-bold text-ink-900">
                     Vet Appointments
@@ -691,7 +747,7 @@ const DashboardHomePage = () => {
                             {appt.clinic?.name || 'Veterinary Clinic'}
                           </p>
                           <p className="text-[11px] text-ink-500">
-                            {formatDate(appt.date)} at {formatTime12h(appt.time)}
+                            {formatDate(appt.date)} at {appt.time}
                           </p>
                         </div>
                         <Badge
@@ -712,61 +768,58 @@ const DashboardHomePage = () => {
                 </CardBody>
               </Card>
             </div>
-
-            {/* Full-width row: every pet with its wellness score */}
-            <div className="min-w-0 lg:col-span-12">
-              <Card>
-                <CardHeader>
-                  <h2 className="font-display text-xl font-bold text-ink-900">
-                    Pet Wellness Overview
-                  </h2>
-                  <Link to="/pets">
-                    <Button size="xs" leftIcon={<Plus className="h-3.5 w-3.5" />}>
-                      Manage Pets
-                    </Button>
-                  </Link>
-                </CardHeader>
-                <CardBody>
-                  {ownerPets.length === 0 ? (
-                    <EmptyState
-                      illustration="pets"
-                      title="Add your first companion"
-                      description="Track vaccines, weight, allergies, and print a Digital Pet ID card."
-                      actionLabel="Create Pet Profile"
-                      onAction={() => navigate('/pets')}
-                    />
-                  ) : (
-                    <div className="flex flex-wrap gap-3.5">
-                      {ownerPets.map((pet) => (
-                        <Link
-                          key={pet._id}
-                          to={`/pets/${pet._id}`}
-                          className="flex min-w-[15rem] flex-1 basis-[15rem] items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <SafeImage
-                              src={resolveMediaUrl(pet.photo) || IMAGES.PLACEHOLDER}
-                              alt={pet.name}
-                              wrapperClassName="h-12 w-12 shrink-0 rounded-xl border border-line"
-                              className="h-full w-full object-cover"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate font-display text-base font-bold text-ink-900">
-                                {pet.name}
-                              </p>
-                              <p className="truncate text-xs capitalize text-ink-500">
-                                {pet.species} · {pet.breed || 'Companion'}
-                              </p>
-                            </div>
+            {/* Wellness full-width row */}
+            <Card className="lg:col-span-12">
+              <CardHeader>
+                <h2 className="font-display text-xl font-bold text-ink-900">
+                  Pet Wellness Overview
+                </h2>
+                <Link to="/pets">
+                  <Button size="xs" leftIcon={<Plus className="h-3.5 w-3.5" />}>
+                    Manage Pets
+                  </Button>
+                </Link>
+              </CardHeader>
+              <CardBody>
+                {ownerPets.length === 0 ? (
+                  <EmptyState
+                    illustration="pets"
+                    title="Add your first companion"
+                    description="Track vaccines, weight, allergies, and print a Digital Pet ID card."
+                    actionLabel="Create Pet Profile"
+                    onAction={() => navigate('/pets')}
+                  />
+                ) : (
+                  <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+                    {ownerPets.map((pet) => (
+                      <Link
+                        key={pet._id}
+                        to={`/pets/${pet._id}`}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <SafeImage
+                            src={resolveMediaUrl(pet.photo) || IMAGES.PLACEHOLDER}
+                            alt={pet.name}
+                            wrapperClassName="h-12 w-12 shrink-0 rounded-xl border border-line"
+                            className="h-full w-full object-cover"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-display text-base font-bold text-ink-900">
+                              {pet.name}
+                            </p>
+                            <p className="truncate text-xs capitalize text-ink-500">
+                              {pet.species} · {pet.breed || 'Companion'}
+                            </p>
                           </div>
-                          <WellnessRing score={pet.wellnessScore || 75} size={56} strokeWidth={5} showLabel={false} />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
-            </div>
+                        </div>
+                        <WellnessRing score={pet.wellnessScore || 75} size={56} strokeWidth={5} showLabel={false} />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
           </div>
         )
       )}
@@ -858,6 +911,23 @@ const DashboardHomePage = () => {
         )
       )}
 
+      {isOwner && !ownerLoading && !ownerError && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <ReceivedApplicationsPanel
+            className="lg:col-span-12"
+            requests={ownerReceivedRequests}
+            onReview={handleReviewAdoptionRequest}
+            onPost={() => setOwnerPostOpen(true)}
+          />
+          <ReportsAboutMyContentCard className="lg:col-span-12" onChanged={fetchOwnerDashboard} />
+          <AdoptablePetFormModal
+            isOpen={ownerPostOpen}
+            onClose={() => setOwnerPostOpen(false)}
+            onCreated={() => fetchOwnerDashboard()}
+          />
+        </div>
+      )}
+
       {isAdopter && (
         adopterLoading ? (
           <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
@@ -893,7 +963,7 @@ const DashboardHomePage = () => {
                     className="overflow-hidden rounded-2xl border border-line bg-surface-2/40 transition hover:border-brand-300"
                   >
                     <SafeImage
-                      src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER}
+                      src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION}
                       alt={pet.name}
                       wrapperClassName="aspect-[16/10] w-full"
                       className="h-full w-full object-cover"
@@ -933,18 +1003,24 @@ const DashboardHomePage = () => {
                     <div key={req._id} className="flex items-center justify-between rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5">
                       <div>
                         <p className="text-xs font-extrabold text-ink-900">
-                          {req.adoptablePet?.name || 'Pet'} ({req.type})
+                          {req.pet?.name || 'Pet'} ({req.type})
                         </p>
                         <p className="text-[11px] text-ink-500">{formatDate(req.createdAt)}</p>
+                        {req.reviewerNote && req.status !== 'pending' && (
+                          <p className="text-[11px] text-ink-700">{req.reviewerNote}</p>
+                        )}
                       </div>
-                      <Badge variant={req.status === 'approved' ? 'success' : req.status === 'rejected' ? 'danger' : 'accent'} size="sm">
+                      <Badge variant={req.status === 'approved' ? 'success' : req.status === 'rejected' ? 'danger' : req.status === 'withdrawn' ? 'default' : 'accent'} size="sm" className="capitalize">
                         {req.status}
                       </Badge>
                     </div>
                   ))
                 )}
+                <MyAppointmentsSection />
               </CardBody>
             </Card>
+
+            <MyReportsCard className="lg:col-span-12" />
 
             <AdoptionPreferencesModal
               isOpen={prefsModalOpen}
@@ -962,45 +1038,12 @@ const DashboardHomePage = () => {
           <ErrorState message={shelterError} onRetry={fetchShelterDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Incoming Adoption Requests</h2>
-                <Button size="xs" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setPostAdoptOpen(true)}>
-                  Post Adoptable
-                </Button>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {receivedRequests.length === 0 ? (
-                  <EmptyState illustration="adoptions" title="No adoption inquiries yet" description="Posted pets will attract community applications here." />
-                ) : (
-                  receivedRequests.slice(0, 6).map((req) => (
-                    <div key={req._id} className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-extrabold text-ink-900">
-                            {req.applicant?.name || 'Applicant'} → {req.adoptablePet?.name || 'Pet'}
-                          </p>
-                          <p className="text-xs text-ink-500">{req.message}</p>
-                        </div>
-                        <Badge variant={req.status === 'approved' ? 'success' : req.status === 'rejected' ? 'danger' : 'accent'} size="sm">
-                          {req.status}
-                        </Badge>
-                      </div>
-                      {req.status === 'pending' && (
-                        <div className="mt-3 flex gap-2">
-                          <Button size="xs" onClick={() => handleReviewAdoptionRequest(req._id, 'approved')}>
-                            Approve
-                          </Button>
-                          <Button size="xs" variant="outline" onClick={() => handleReviewAdoptionRequest(req._id, 'rejected')}>
-                            Decline
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </CardBody>
-            </Card>
+            <ReceivedApplicationsPanel
+              className="lg:col-span-7"
+              requests={receivedRequests}
+              onReview={handleReviewAdoptionRequest}
+              onPost={() => setPostAdoptOpen(true)}
+            />
 
             <Card className="lg:col-span-5">
               <CardHeader>
@@ -1058,6 +1101,8 @@ const DashboardHomePage = () => {
               </CardBody>
             </Card>
 
+            <ReportsAboutMyContentCard className="lg:col-span-12" onChanged={fetchShelterDashboard} />
+
             <AdoptablePetFormModal
               isOpen={postAdoptOpen}
               onClose={() => setPostAdoptOpen(false)}
@@ -1092,7 +1137,7 @@ const DashboardHomePage = () => {
                           </p>
                           <p className="text-xs text-ink-500">
                             <Clock className="mr-1 inline h-3 w-3" />
-                            {formatDate(appt.date)} at {formatTime12h(appt.time)} · {appt.doctor}
+                            {formatDate(appt.date)} at {appt.time} · {appt.doctor}
                           </p>
                           <p className="mt-1 text-xs text-ink-700">{appt.reason}</p>
                         </div>
@@ -1280,6 +1325,31 @@ const DashboardHomePage = () => {
         )
       )}
 
+      {/* Universal Bento Footer Quick Bar */}
+      {/* Quick bar hidden for pet owners */}
+      {!isOwner && (
+      <Card variant="subtle" padding="p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/60 dark:text-brand-200">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-bold text-ink-900">Need quick navigation?</p>
+              <p className="text-xs text-ink-500">
+                Press <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-bold">Ctrl</kbd> + <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-bold">K</kbd> anytime to jump to any page or toggle dark mode.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/lost-found"><Button size="xs" variant="outline">Lost &amp; Found</Button></Link>
+            <Link to="/donate"><Button size="xs" variant="outline" leftIcon={<HeartHandshake className="h-3.5 w-3.5" />}>Donate</Button></Link>
+            <Link to="/volunteer"><Button size="xs" variant="outline" leftIcon={<Users className="h-3.5 w-3.5" />}>Volunteer</Button></Link>
+            <Link to="/care-planner"><Button size="xs" variant="outline" leftIcon={<CalendarHeart className="h-3.5 w-3.5" />}>Planner</Button></Link>
+          </div>
+        </div>
+      </Card>
+      )}
     </PageTransition>
   );
 };
