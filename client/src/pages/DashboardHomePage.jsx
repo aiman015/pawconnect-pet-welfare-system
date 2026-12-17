@@ -3,23 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   ArrowRight,
-  Award,
-  CalendarDays,
-  CalendarHeart,
   Check,
-  CheckCircle2,
-  Clock,
   Heart,
-  HeartHandshake,
-  MapPin,
   Plus,
   Settings,
   Siren,
-  Sparkles,
-  Stethoscope,
   Syringe,
-  Users,
-  X,
 } from 'lucide-react';
 import api from '../api/axios';
 import AdoptablePetFormModal from '../components/adoption/AdoptablePetFormModal';
@@ -40,6 +29,7 @@ import {
   UnclaimedReportsPanel,
   VolunteerShiftsPanel,
 } from '../components/dashboard/RescuerDeskPanels';
+import { VetClinicsPanel, VetSchedulePanel } from '../components/dashboard/VetDeskPanels';
 import {
   Badge,
   Button,
@@ -57,7 +47,7 @@ import { ROLE_DASHBOARD_VIEWS } from '../data/roleDashboardConfig';
 import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../hooks/useAuth';
 import usePolling from '../hooks/usePolling';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { displayFirstName, formatCurrency, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { getFriendlyErrorMessage } from '../utils/validators';
 import AdminDashboardPage from './AdminDashboardPage';
@@ -303,10 +293,12 @@ const DashboardHomePage = () => {
     }
   }, [isShelter, user?._id]);
 
-  const fetchVetDashboard = useCallback(async () => {
+  const fetchVetDashboard = useCallback(async ({ silent = false } = {}) => {
     if (!isVet) return;
-    setVetLoading(true);
-    setVetError('');
+    if (!silent) {
+      setVetLoading(true);
+      setVetError('');
+    }
     try {
       const [clinicsRes, apptRes] = await Promise.all([
         api.get('/clinics/my'),
@@ -315,11 +307,19 @@ const DashboardHomePage = () => {
       setVetClinics(clinicsRes.data?.data?.clinics || []);
       setVetAppointments(apptRes.data?.data?.appointments || []);
     } catch (error) {
-      setVetError(getFriendlyErrorMessage(error));
+      if (!silent) setVetError(getFriendlyErrorMessage(error));
     } finally {
-      setVetLoading(false);
+      if (!silent) setVetLoading(false);
     }
   }, [isVet]);
+
+  // New booking requests show up on their own (every 30 s and on returning to the tab).
+  const refreshVetSilently = useCallback(
+    () => fetchVetDashboard({ silent: true }),
+    [fetchVetDashboard]
+  );
+  usePolling(refreshVetSilently, 30000, isVet);
+  const [vetBusyId, setVetBusyId] = useState('');
 
   const fetchDonorDashboard = useCallback(async () => {
     if (!isDonor) return;
@@ -449,14 +449,31 @@ const DashboardHomePage = () => {
     }
   };
 
+  const VET_NOTES = {
+    confirmed: 'Confirmed! Please bring any prior vaccination cards.',
+    rejected: 'Requested slot unavailable; please choose another time.',
+    cancelled: 'The clinic had to cancel this visit. Please book another time.',
+  };
+  const VET_TOASTS = {
+    confirmed: 'Visit confirmed. The pet owner has been told.',
+    rejected: 'Request declined. The pet owner has been told.',
+    cancelled: 'Visit cancelled. The pet owner has been told.',
+    completed: 'Visit marked as completed.',
+  };
   const handleUpdateVetAppointment = async (apptId, status) => {
+    setVetBusyId(apptId);
     try {
-      await api.patch(`/appointments/${apptId}/status`, { status });
-      toast.success(`Appointment marked as ${status}.`);
-      fetchVetDashboard();
+      await api.patch(`/appointments/${apptId}/status`, {
+        status,
+        vetResponseNote: VET_NOTES[status],
+      });
+      toast.success(VET_TOASTS[status] || 'Visit updated.');
+      await fetchVetDashboard({ silent: true });
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
+    } finally {
+      setVetBusyId('');
     }
   };
 
@@ -522,14 +539,18 @@ const DashboardHomePage = () => {
     }
 
     if (isVet && !vetLoading) {
+      const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
       const pendingVisits = vetAppointments.filter((a) => a.status === 'pending').length;
-      const confirmedVisits = vetAppointments.filter((a) => a.status === 'confirmed').length;
+      // Only confirmed visits that are still ahead count as "scheduled upcoming".
+      const confirmedVisits = vetAppointments.filter(
+        (a) => a.status === 'confirmed' && new Date(a.date) >= todayStart
+      ).length;
       const verifiedClinics = vetClinics.filter((c) => c.isVerified).length;
       return [
-        { ...view.stats[0], value: vetClinics.length, note: 'Registered clinics' },
-        { ...view.stats[1], value: pendingVisits, note: 'Need confirmation' },
-        { ...view.stats[2], value: confirmedVisits, note: 'Scheduled upcoming' },
-        { ...view.stats[3], value: `${verifiedClinics}/${vetClinics.length}`, note: 'Admin verified' },
+        { ...view.stats[0], value: vetClinics.length, note: 'Registered clinics', image: IMAGES.HOSPITAL },
+        { ...view.stats[1], value: pendingVisits, note: 'Need your answer', image: IMAGES.VET_CHECKUP },
+        { ...view.stats[2], value: confirmedVisits, note: 'Scheduled upcoming', image: IMAGES.VET_PUPPY },
+        { ...view.stats[3], value: verifiedClinics, label: `Verified of ${vetClinics.length}`, note: 'Checked by an admin', image: IMAGES.VET_HOSPITAL_ALT },
       ];
     }
 
@@ -636,7 +657,7 @@ const DashboardHomePage = () => {
         imagePos="50% 50%"
         banner
         badge={view.badge}
-        title={`${getTimeGreeting()}, ${user?.name?.split(' ')[0] || 'Friend'}`}
+        title={`${getTimeGreeting()}, ${displayFirstName(user?.name)}`}
         subtitle={
           isAdopter && recommendedPets.some((p) => typeof p.compatibilityScore === 'number')
             ? 'Your compatibility scores are ready. Browse your best matches below or update your preferences anytime.'
@@ -662,7 +683,7 @@ const DashboardHomePage = () => {
 
       {/* Top Bento KPI Row with Animated Sparklines */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {isRescuer ? computedStats.map((stat, i) => (
+        {isRescuer || isVet ? computedStats.map((stat, i) => (
           <RescueStatTile key={stat.label} stat={stat} index={i} />
         )) : computedStats.map((stat) => {
           const parsed = parseNumericForStatCard(stat.value);
@@ -1135,73 +1156,18 @@ const DashboardHomePage = () => {
       )}
 
       {isVet && (
-        vetLoading ? (
+        vetLoading && vetClinics.length === 0 && vetAppointments.length === 0 ? (
           <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : vetError ? (
           <ErrorState message={vetError} onRetry={fetchVetDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Appointment Queue</h2>
-                <Link to="/vet-console"><Button size="xs" variant="outline">Full Console</Button></Link>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {vetAppointments.length === 0 ? (
-                  <EmptyState illustration="tasks" title="No appointments yet" description="Patient booking requests will appear here." />
-                ) : (
-                  vetAppointments.slice(0, 6).map((appt) => (
-                    <div key={appt._id} className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-extrabold text-ink-900">
-                            {appt.user?.name || 'Pet Parent'} · {appt.pet?.name || 'Pet'}
-                          </p>
-                          <p className="text-xs text-ink-500">
-                            <Clock className="mr-1 inline h-3 w-3" />
-                            {formatDate(appt.date)} at {appt.time} · {appt.doctor}
-                          </p>
-                          <p className="mt-1 text-xs text-ink-700">{appt.reason}</p>
-                        </div>
-                        <Badge variant={appt.status === 'confirmed' ? 'success' : appt.status === 'completed' ? 'brand' : 'accent'} size="sm">
-                          {appt.status}
-                        </Badge>
-                      </div>
-                      {appt.status === 'pending' && (
-                        <div className="mt-3 flex gap-2">
-                          <Button size="xs" leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={() => handleUpdateVetAppointment(appt._id, 'confirmed')}>
-                            Confirm
-                          </Button>
-                          <Button size="xs" variant="outline" leftIcon={<X className="h-3.5 w-3.5" />} onClick={() => handleUpdateVetAppointment(appt._id, 'cancelled')}>
-                            Cancel
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </CardBody>
-            </Card>
-
-            <Card className="lg:col-span-5">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">My Clinics</h2>
-                <Stethoscope className="h-5 w-5 text-brand-600" />
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {vetClinics.map((c) => (
-                  <Link key={c._id} to={`/vets/${c._id}`} className="flex items-center justify-between rounded-xl border border-line bg-surface-2/40 p-3.5">
-                    <div>
-                      <p className="text-sm font-bold text-ink-900">{c.name}</p>
-                      <p className="text-xs text-ink-500">{c.area}, {c.city}</p>
-                    </div>
-                    <Badge variant={c.isVerified ? 'success' : 'accent'} size="sm">
-                      {c.isVerified ? 'Verified' : 'Pending'}
-                    </Badge>
-                  </Link>
-                ))}
-              </CardBody>
-            </Card>
+            <VetSchedulePanel
+              appointments={vetAppointments}
+              busyId={vetBusyId}
+              onUpdate={handleUpdateVetAppointment}
+            />
+            <VetClinicsPanel clinics={vetClinics} />
           </div>
         )
       )}

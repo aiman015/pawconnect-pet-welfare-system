@@ -67,6 +67,10 @@ const QuickToggle = ({ active, onClick, icon: Icon, label, tone }) => (
 
 const VetFinderPage = () => {
   const { user, isAuthenticated } = useAuth();
+  const isVetUser = user?.role === 'vet';
+  const isAdminUser = user?.role === 'admin';
+  const isMine = (clinic) =>
+    Boolean(user?._id) && String(clinic.owner?._id || clinic.owner) === String(user._id);
 
   const [clinics, setClinics] = useState([]);
   const [mapClinics, setMapClinics] = useState([]);
@@ -254,22 +258,42 @@ const VetFinderPage = () => {
         imagePos="50% 40%"
         badge="Veterinary Network"
         title="Find a Vet"
-        subtitle="Search real veterinary clinics across Pakistan, see them on the map and request an appointment."
+        subtitle={
+          isVetUser
+            ? 'Browse clinics across Pakistan and see how your own clinics appear to pet owners. Yours are marked “Your clinic”.'
+            : isAdminUser
+            ? 'Browse every clinic listing. Unverified clinics can be checked from the Admin Console.'
+            : 'Search real veterinary clinics across Pakistan, see them on the map and request an appointment.'
+        }
         actions={
           <div className="flex flex-wrap gap-2">
-            {isAuthenticated && (
-              <Link to="/appointments">
-                <Button variant="outline" size="sm" leftIcon={<CalendarCheck className="h-4 w-4" />}>
-                  My Appointments
-                </Button>
-              </Link>
-            )}
-            {(user?.role === 'vet' || user?.role === 'admin') && (
-              <Link to="/vet-console">
+            {isVetUser ? (
+              <>
+                <Link to="/vet-console">
+                  <Button variant="outline" size="sm" leftIcon={<CalendarCheck className="h-4 w-4" />}>
+                    Visit Requests
+                  </Button>
+                </Link>
+                <Link to="/vet-console?tab=clinic">
+                  <Button variant="outline" size="sm" leftIcon={<Stethoscope className="h-4 w-4" />}>
+                    Manage My Clinics
+                  </Button>
+                </Link>
+              </>
+            ) : isAdminUser ? (
+              <Link to="/dashboard/admin">
                 <Button variant="outline" size="sm" leftIcon={<Stethoscope className="h-4 w-4" />}>
-                  Manage Clinic
+                  Admin Console
                 </Button>
               </Link>
+            ) : (
+              isAuthenticated && (
+                <Link to="/appointments">
+                  <Button variant="outline" size="sm" leftIcon={<CalendarCheck className="h-4 w-4" />}>
+                    My Appointments
+                  </Button>
+                </Link>
+              )
             )}
           </div>
         }
@@ -421,7 +445,8 @@ const VetFinderPage = () => {
                 <ClinicCard
                   key={clinic._id}
                   clinic={clinic}
-                  onBook={setBookingClinic}
+                  isMine={isMine(clinic)}
+                  onBook={isAdminUser || isMine(clinic) ? undefined : setBookingClinic}
                   priority={index < 4}
                 />
               ))}

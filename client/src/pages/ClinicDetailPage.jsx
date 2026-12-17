@@ -11,6 +11,7 @@ import {
   Home,
   Info,
   Mail,
+  Pencil,
   MapPin,
   Phone,
   ShieldCheck,
@@ -51,7 +52,7 @@ const DAYS_BY_INDEX = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const ClinicDetailPage = () => {
   const { id } = useParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   const [clinic, setClinic] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -138,6 +139,14 @@ const ClinicDetailPage = () => {
   const tel = getClinicTelHref(clinic);
   const listedHours = hasListedHours(clinic);
 
+  // Who is looking: the vet who owns this clinic sees a preview with an Edit button,
+  // an admin sees a review link, everyone else can book and report.
+  const ownerId = clinic.owner?._id || clinic.owner;
+  const isOwner = Boolean(user?._id) && String(ownerId) === String(user._id);
+  const isAdmin = user?.role === 'admin';
+  const canBook = !isOwner && !isAdmin;
+  const editLink = `/vet-console?tab=clinic&clinic=${clinic._id}`;
+
   return (
     <PageTransition className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -149,20 +158,49 @@ const ClinicDetailPage = () => {
           Back to Vet Finder
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          <ReportContentButton
-            targetType="clinic"
-            targetId={clinic._id}
-            targetTitle={clinic.name}
-          />
-          <Button
-            size="md"
-            onClick={() => setBookingOpen(true)}
-            leftIcon={<CalendarCheck className="h-4 w-4" />}
-          >
-            Request Appointment
-          </Button>
+          {isOwner ? (
+            <Link to={editLink}>
+              <Button size="md" leftIcon={<Pencil className="h-4 w-4" />}>
+                Edit this clinic
+              </Button>
+            </Link>
+          ) : isAdmin ? (
+            <Link to="/dashboard/admin">
+              <Button size="md" variant="outline" leftIcon={<ShieldCheck className="h-4 w-4" />}>
+                Review in Admin Console
+              </Button>
+            </Link>
+          ) : (
+            <>
+              <ReportContentButton
+                targetType="clinic"
+                targetId={clinic._id}
+                targetTitle={clinic.name}
+              />
+              <Button
+                size="md"
+                onClick={() => setBookingOpen(true)}
+                leftIcon={<CalendarCheck className="h-4 w-4" />}
+              >
+                Request Appointment
+              </Button>
+            </>
+          )}
         </div>
       </div>
+
+      {isOwner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-300 bg-brand-50 px-4 py-3">
+          <p className="flex items-center gap-2 text-sm font-bold text-ink-900">
+            <Info className="h-4 w-4 shrink-0 text-brand-600" />
+            Preview: this is your clinic, shown the way pet owners see it.
+            {!clinic.isVerified && ' It shows as not confirmed until an admin verifies it.'}
+          </p>
+          <Link to={editLink} className="text-sm font-extrabold text-brand-700 hover:underline">
+            Edit in Vet Console →
+          </Link>
+        </div>
+      )}
 
       {/* Hero Info Card */}
       <Card variant="elevated" padding="p-0" className="overflow-hidden">
@@ -289,12 +327,14 @@ const ClinicDetailPage = () => {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3 border-t border-ink-700/10 pt-5">
-              <Button
-                onClick={() => setBookingOpen(true)}
-                leftIcon={<CalendarCheck className="h-4 w-4" />}
-              >
-                Request Appointment
-              </Button>
+              {canBook && (
+                <Button
+                  onClick={() => setBookingOpen(true)}
+                  leftIcon={<CalendarCheck className="h-4 w-4" />}
+                >
+                  Request Appointment
+                </Button>
+              )}
               {tel && (
                 <a href={tel}>
                   <Button
@@ -341,7 +381,7 @@ const ClinicDetailPage = () => {
         </div>
       </Card>
 
-      {!clinic.isVerified && (
+      {!clinic.isVerified && !isOwner && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-accent-500/40 bg-accent-50 p-3.5 text-xs text-ink-900">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" />
           <p>
@@ -528,6 +568,13 @@ const ClinicDetailPage = () => {
           </div>
         </CardHeader>
         <CardBody className="grid gap-8 lg:grid-cols-12">
+          {isOwner ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-surface-2/45 p-6 text-center lg:col-span-5">
+              <Info className="h-5 w-5 text-brand-600" />
+              <p className="text-sm font-bold text-ink-900">You can&apos;t review your own clinic.</p>
+              <p className="text-xs text-ink-500">Reviews here come only from pet parents who visited.</p>
+            </div>
+          ) : (
           <form
             onSubmit={handleSubmitReview}
             className="space-y-4 rounded-2xl border border-ink-700/10 bg-surface-2/45 p-5 lg:col-span-5"
@@ -561,6 +608,7 @@ const ClinicDetailPage = () => {
               {isAuthenticated ? 'Submit Review' : 'Sign in to Review'}
             </Button>
           </form>
+          )}
 
           <div className="space-y-3 lg:col-span-7">
             {clinic.reviews?.length > 0 ? (

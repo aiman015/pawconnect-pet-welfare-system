@@ -74,7 +74,7 @@ const ContactButton = ({ clinic, size = 'sm', fullWidth = false, compactLabel = 
   );
 };
 
-const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false }) => {
+const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false, isMine = false }) => {
   if (!clinic) return null;
 
   const tel = getClinicTelHref(clinic);
@@ -82,58 +82,57 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false }) =>
 
   if (variant === 'emergency') {
     return (
-      <Card padding="p-5" className="flex h-full flex-col border-danger/20">
-        <div className="flex items-start justify-between gap-2">
-          <Badge variant="danger" size="sm" dot>
-            24/7 Emergency
-          </Badge>
-          {clinic.distanceKm !== undefined && (
-            <Badge variant="sky" size="sm">
-              {clinic.distanceKm} km
+      <Card padding="p-0" className="group flex h-full overflow-hidden border-danger/20 transition-shadow hover:shadow-soft-lg">
+        <Link to={`/vets/${clinic._id}`} className="relative hidden w-28 shrink-0 overflow-hidden sm:block">
+          <div className="absolute inset-0">
+            <ClinicPhoto
+              clinic={clinic}
+              width={240}
+              height={240}
+              className="h-full w-full transition-transform duration-500 group-hover:scale-110"
+              fallback={<ClinicBadge clinic={clinic} className="h-full w-full" />}
+            />
+          </div>
+        </Link>
+        <div className="flex min-w-0 flex-1 flex-col p-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="danger" size="sm" dot>
+              24/7 Emergency
             </Badge>
-          )}
-        </div>
-        <h3 className="mt-3 font-display text-lg font-bold text-ink-900">
-          {clinic.name}
-        </h3>
-        <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-700">
-          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-500" />
-          <span>{clinic.address}</span>
-        </p>
-        {clinic.phone && (
-          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-ink-900">
-            <Phone className="h-3.5 w-3.5 shrink-0 text-danger" />
-            {clinic.phone}
+            {clinic.distanceKm !== undefined && (
+              <Badge variant="sky" size="sm">
+                {clinic.distanceKm} km away
+              </Badge>
+            )}
+          </div>
+          <Link to={`/vets/${clinic._id}`} className="mt-1.5 block truncate font-display text-lg font-bold text-ink-900 hover:text-brand-600">
+            {clinic.name}
+          </Link>
+          <p className="mt-0.5 flex items-start gap-1.5 text-xs text-ink-700">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-500" />
+            <span className="line-clamp-2">{clinic.address}</span>
           </p>
-        )}
-
-        <div className="mt-auto flex flex-wrap gap-2 border-t border-ink-700/10 pt-3">
-          {tel && (
-            <a href={tel} className="flex-1">
-              <Button
-                variant="danger"
-                size="sm"
-                fullWidth
-                leftIcon={<Phone className="h-3.5 w-3.5" />}
-              >
-                Call Now
+          {clinic.phone && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-ink-900">
+              <Phone className="h-3.5 w-3.5 shrink-0 text-danger" />
+              {clinic.phone}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {tel && (
+              <a href={tel}>
+                <Button variant="danger" size="sm" leftIcon={<Phone className="h-3.5 w-3.5" />}>
+                  Call Now
+                </Button>
+              </a>
+            )}
+            <ContactButton clinic={clinic} compactLabel />
+            <a href={getClinicDirectionsUrl(clinic)} target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" size="sm" leftIcon={<Navigation className="h-3.5 w-3.5" />}>
+                Directions
               </Button>
             </a>
-          )}
-          <ContactButton clinic={clinic} fullWidth={!tel} compactLabel />
-          <a
-            href={getClinicDirectionsUrl(clinic)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<Navigation className="h-3.5 w-3.5" />}
-            >
-              Directions
-            </Button>
-          </a>
+          </div>
         </div>
       </Card>
     );
@@ -159,6 +158,11 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false }) =>
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
+              {isMine && (
+                <span className="rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                  Your clinic
+                </span>
+              )}
               {clinic.isEmergency && (
                 <Badge variant="danger" size="sm" dot>
                   24/7 ER
@@ -225,10 +229,16 @@ const ClinicCard = ({ clinic, variant = 'finder', onBook, priority = false }) =>
                 View Details
               </Button>
             </Link>
-            {onBook && (
-              <Button size="sm" onClick={() => onBook(clinic)}>
-                Book
-              </Button>
+            {isMine ? (
+              <Link to={`/vet-console?tab=clinic&clinic=${clinic._id}`}>
+                <Button size="sm">Edit</Button>
+              </Link>
+            ) : (
+              onBook && (
+                <Button size="sm" onClick={() => onBook(clinic)}>
+                  Book
+                </Button>
+              )
             )}
             <ContactButton clinic={clinic} compactLabel />
             {tel && (

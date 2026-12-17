@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { cn } from '../../utils/cn';
+import { personInitials } from '../../utils/formatters';
 
 const SIZE_CLASSES = {
   xs: 'h-7 w-7 text-[11px]',
@@ -9,12 +10,7 @@ const SIZE_CLASSES = {
   xl: 'h-16 w-16 text-xl',
 };
 
-const getInitials = (name = '') => {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'PC';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-};
+const getInitials = (name = '') => personInitials(name);
 
 export const Avatar = ({
   src,
