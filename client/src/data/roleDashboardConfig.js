@@ -46,10 +46,10 @@ export const ROLE_SIDEBAR_ITEMS = {
     { to: '/rescue', label: 'Active Rescue Cases', icon: MapPin },
     { to: '/rescue/report', label: 'Submit Rescue Report', icon: Siren },
     { to: '/emergency', label: 'Emergency Triage', icon: ShieldAlert },
-    { to: '/vets', label: '24/7 Vet Clinics', icon: Stethoscope },
+    { to: '/vets?emergency=1', label: '24/7 Vet Clinics', icon: Stethoscope },
     { to: '/lost-found', label: 'Lost & Found', icon: Search },
     { to: '/volunteer', label: 'Open Shifts & Tasks', icon: Users },
-    { to: '/adoption', label: 'Foster Opportunities', icon: Heart },
+    { to: '/adoption?type=foster', label: 'Foster Opportunities', icon: Heart },
   ],
   vet: [
     { to: '/dashboard', label: 'Clinic Overview', icon: LayoutDashboard, end: true },
@@ -162,7 +162,7 @@ export const ROLE_DASHBOARD_VIEWS = {
     badge: 'Rescuer & Volunteer Console',
     headline: 'Respond to rescues and lend your time to the community',
     subtitle:
-      'Track geo-pinned emergencies, update live rescue timelines, sign up for shelter shifts, and earn impact badges.',
+      'Track geo-pinned emergencies, keep rescue timelines up to date, sign up for shelter shifts, and earn impact badges.',
     bannerImage: IMAGES.RESCUE,
     stats: [
       { label: 'Active Cases', value: '0', note: 'In your city/area', icon: Siren, tone: 'danger' },
