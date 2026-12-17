@@ -1,5 +1,5 @@
 // Rescuer / volunteer dashboard panels (Option A: photo cards + animation).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -7,6 +7,8 @@ import {
   Award,
   Brush,
   CalendarDays,
+  CalendarCheck,
+  ChevronDown,
   Heart,
   MapPin,
   Megaphone,
@@ -19,43 +21,22 @@ import { Button, Card, CardBody, CardHeader, EmptyState } from '../ui';
 import SafeImage from '../common/SafeImage';
 import { RESCUE_STATUS_STEPS } from '../rescue/rescueConstants';
 import { IMAGES } from '../../constants/images';
-import { formatDate, formatRelativeTime } from '../../utils/formatters';
-import { resolveMediaUrl } from '../../utils/media';
-
-// Stock photo per animal when the reporter didn't upload one,
-// with the spot to keep in view so the animal isn't cropped off.
-const SPECIES_PHOTO = {
-  dog: [IMAGES.STRAY, '22% 50%'],
-  puppy: [IMAGES.STRAY, '22% 50%'],
-  cat: [IMAGES.CAT_RAGDOLL, '50% 60%'],
-  kitten: [IMAGES.CAT_RAGDOLL, '50% 60%'],
-  rabbit: [IMAGES.RABBIT, '50% 50%'],
-  bird: [IMAGES.BIRD, '50% 40%'],
-  parrot: [IMAGES.BIRD, '50% 40%'],
-  turtle: [IMAGES.TURTLE, '50% 50%'],
-  tortoise: [IMAGES.TURTLE, '50% 50%'],
-  hamster: [IMAGES.HAMSTER, '50% 50%'],
-  fish: [IMAGES.FISH, '50% 50%'],
-};
-
-// { src, position } for a rescue case: the reporter's photo, else a stock one.
-export const rescuePhoto = (rc) => {
-  const uploaded = resolveMediaUrl(rc?.photos?.[0]);
-  if (uploaded) return { src: uploaded, position: '50% 50%' };
-  const [src, position] =
-    SPECIES_PHOTO[String(rc?.animalType || '').toLowerCase()] || [IMAGES.RESCUE, '50% 45%'];
-  return { src, position };
-};
+import { formatDate } from '../../utils/formatters';
+import { reportedText, rescuePhoto } from '../rescue/rescueMapShared';
 
 // Photo that fills its box (used on every card).
+// (The extra div keeps it out of the layout: SafeImage's own wrapper is
+// "relative", which would win over "absolute" and let tall photos stretch the card.)
 const FillPhoto = ({ photo, alt, zoom = 'group-hover:scale-110' }) => (
-  <SafeImage
-    src={photo.src}
-    alt={alt}
-    wrapperClassName="absolute inset-0 h-full w-full"
-    className={`h-full w-full object-cover transition-transform duration-500 ${zoom}`}
-    style={{ objectPosition: photo.position }}
-  />
+  <div className="absolute inset-0">
+    <SafeImage
+      src={photo.src}
+      alt={alt}
+      wrapperClassName="h-full w-full"
+      className={`h-full w-full object-cover transition-transform duration-500 ${zoom}`}
+      style={{ objectPosition: photo.position }}
+    />
+  </div>
 );
 
 const label = (s = '') => String(s).replace(/-/g, ' ');
@@ -125,12 +106,128 @@ export const RescueStatTile = ({ stat, index = 0 }) => (
   </motion.div>
 );
 
+/* ---------------- Move a case forward ---------------- */
+// Main button = the usual next step. The arrow opens every later step, so a
+// rescuer can jump ahead (e.g. straight to Resolved when an animal is released
+// or returned to its owner). Steps only go forward, so a jump asks to confirm.
+const StatusActions = ({ rescue, busy, onAdvance }) => {
+  const [open, setOpen] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
+  const boxRef = useRef(null);
+  const idx = RESCUE_STATUS_STEPS.findIndex((s) => s.key === rescue.status);
+  const next = RESCUE_STATUS_STEPS[idx + 1];
+  const later = RESCUE_STATUS_STEPS.slice(idx + 2);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) {
+        setOpen(false);
+        setConfirmKey('');
+      }
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  if (!next) {
+    return (
+      <Link to={`/rescue/${rescue._id}`} className="block text-center text-xs font-bold text-brand-600 hover:underline">
+        Open timeline
+      </Link>
+    );
+  }
+
+  const confirmStep = later.find((s) => s.key === confirmKey);
+
+  return (
+    <div ref={boxRef} className="relative">
+      <div className="flex gap-1.5">
+        <Button
+          size="xs"
+          className="min-w-0 flex-1 overflow-hidden"
+          title={`Move to ${next.label}`}
+          loading={busy}
+          onClick={() => onAdvance?.(rescue)}
+        >
+          <span className="min-w-0 truncate">Next: {next.label}</span>
+        </Button>
+        {later.length > 0 && (
+          <Button
+            size="xs"
+            variant="outline"
+            aria-label="Skip to a later step"
+            aria-expanded={open}
+            disabled={busy}
+            onClick={() => {
+              setOpen((v) => !v);
+              setConfirmKey('');
+            }}
+          >
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+          </Button>
+        )}
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.15 }}
+            className="absolute bottom-full left-0 right-0 z-20 mb-2 rounded-xl border border-line bg-surface p-2 shadow-soft-lg"
+          >
+            {confirmStep ? (
+              <div className="p-1.5">
+                <p className="text-xs font-bold text-ink-900">Skip to {confirmStep.label}?</p>
+                <p className="mt-0.5 text-[11px] text-ink-500">Steps can&apos;t be moved back later.</p>
+                <div className="mt-2 flex gap-1.5">
+                  <Button
+                    size="xs"
+                    className="flex-1"
+                    onClick={() => {
+                      setOpen(false);
+                      setConfirmKey('');
+                      onAdvance?.(rescue, confirmStep.key);
+                    }}
+                  >
+                    Yes, move
+                  </Button>
+                  <Button size="xs" variant="outline" className="flex-1" onClick={() => setConfirmKey('')}>
+                    Back
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="px-2 pb-1 pt-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-500">
+                  Skip to
+                </p>
+                {later.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setConfirmKey(s.key)}
+                    className="block w-full rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-ink-900 hover:bg-surface-2"
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
 /* ---------------- Cases I'm helping with ---------------- */
 export const HelpingCasesPanel = ({ cases = [], busyId = '', onAdvance }) => (
-  <Card className="flex flex-col lg:col-span-6">
+  <Card className="flex min-w-0 flex-col lg:col-span-6">
     <CardHeader>
       <h2 className="font-display text-xl font-bold">Cases I&apos;m Helping With</h2>
-      <Link to="/rescue"><Button size="xs" variant="outline">Map View</Button></Link>
+      <Link to="/rescue?view=map"><Button size="xs" variant="outline">Map View</Button></Link>
     </CardHeader>
     <CardBody className="flex flex-1 flex-col">
       {cases.length === 0 ? (
@@ -140,11 +237,10 @@ export const HelpingCasesPanel = ({ cases = [], busyId = '', onAdvance }) => (
           description="Claim an unclaimed report and it will show up here."
         />
       ) : (
-        <div className="grid flex-1 auto-rows-fr gap-4 sm:grid-cols-2">
+        <div className="grid min-w-0 flex-1 auto-rows-fr gap-4 sm:grid-cols-2">
           <AnimatePresence initial={false}>
             {cases.map((rc, i) => {
               const idx = RESCUE_STATUS_STEPS.findIndex((s) => s.key === rc.status);
-              const next = RESCUE_STATUS_STEPS[idx + 1];
               const progress = Math.max(0, idx) / (RESCUE_STATUS_STEPS.length - 1);
               return (
                 <motion.div
@@ -153,9 +249,9 @@ export const HelpingCasesPanel = ({ cases = [], busyId = '', onAdvance }) => (
                   {...rise(i)}
                   exit={{ opacity: 0, scale: 0.95 }}
                   whileHover={{ y: -4 }}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm transition-shadow hover:shadow-soft-lg"
+                  className="group flex min-w-0 flex-col rounded-2xl border border-line bg-surface shadow-sm transition-shadow hover:shadow-soft-lg"
                 >
-                  <Link to={`/rescue/${rc._id}`} className="relative block min-h-40 flex-1 overflow-hidden">
+                  <Link to={`/rescue/${rc._id}`} className="relative block min-h-40 flex-1 overflow-hidden rounded-t-2xl">
                     <FillPhoto photo={rescuePhoto(rc)} alt={`${rc.animalType} rescue`} />
                     <PhotoTag>{label(rc.status)}</PhotoTag>
                     {/* progress from reported to resolved */}
@@ -168,7 +264,7 @@ export const HelpingCasesPanel = ({ cases = [], busyId = '', onAdvance }) => (
                       />
                     </div>
                   </Link>
-                  <div className="flex flex-col p-4">
+                  <div className="flex min-w-0 flex-col p-4">
                     <p className="font-display text-base font-bold capitalize text-ink-900">
                       {rc.animalType} · {label(rc.condition)}
                     </p>
@@ -177,23 +273,7 @@ export const HelpingCasesPanel = ({ cases = [], busyId = '', onAdvance }) => (
                       {rc.location?.address || rc.location?.city}
                     </p>
                     <div className="pt-3">
-                      {next ? (
-                        <Button
-                          size="xs"
-                          className="w-full"
-                          loading={busyId === rc._id}
-                          onClick={() => onAdvance?.(rc)}
-                        >
-                          Move to {next.label}
-                        </Button>
-                      ) : (
-                        <Link
-                          to={`/rescue/${rc._id}`}
-                          className="block text-center text-xs font-bold text-brand-600 hover:underline"
-                        >
-                          Open timeline
-                        </Link>
-                      )}
+                      <StatusActions rescue={rc} busy={busyId === rc._id} onAdvance={onAdvance} />
                     </div>
                   </div>
                 </motion.div>
@@ -213,8 +293,8 @@ const CLAIM_STEPS = [
   ['Vet care to resolved', 'Move it to At vet clinic, then Recovering, then Resolved or Ready for adoption.'],
 ];
 
-export const UnclaimedReportsPanel = ({ reports = [], busyId = '', onClaim }) => (
-  <Card className="flex flex-col lg:col-span-6">
+export const UnclaimedReportsPanel = ({ reports = [], busyId = '', onClaim, city = '', scope = 'city' }) => (
+  <Card className="flex min-w-0 flex-col lg:col-span-6">
     <CardHeader>
       <h2 className="font-display text-xl font-bold">Open Unclaimed Reports</h2>
       <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-50 px-2.5 py-1 text-xs font-bold text-danger-700">
@@ -222,7 +302,14 @@ export const UnclaimedReportsPanel = ({ reports = [], busyId = '', onClaim }) =>
         {reports.length} open
       </span>
     </CardHeader>
-    <CardBody className="flex flex-1 flex-col gap-3">
+    <CardBody className="flex min-w-0 flex-1 flex-col gap-3">
+      {city && (
+        <p className="-mt-1 text-xs text-ink-500">
+          {scope === 'city'
+            ? `Reports in ${city}, most urgent first.`
+            : `Nothing open in ${city} right now, so these are from other cities.`}
+        </p>
+      )}
       {reports.length === 0 && (
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface-2/40 p-6 text-center">
           <p className="text-sm font-bold text-ink-900">No unclaimed reports</p>
@@ -240,9 +327,9 @@ export const UnclaimedReportsPanel = ({ reports = [], busyId = '', onClaim }) =>
               layout
               {...rise(i)}
               exit={{ opacity: 0, x: 60, transition: { duration: 0.3 } }}
-              className="group flex overflow-hidden rounded-2xl border border-line bg-surface shadow-sm transition-shadow hover:shadow-soft-lg"
+              className="group flex min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm transition-shadow hover:shadow-soft-lg"
             >
-              <Link to={`/rescue/${rc._id}`} className="relative block min-h-[124px] w-36 shrink-0 overflow-hidden sm:w-40">
+              <Link to={`/rescue/${rc._id}`} className="relative block min-h-[124px] w-28 shrink-0 overflow-hidden sm:w-40">
                 <FillPhoto photo={rescuePhoto(rc)} alt={`${rc.animalType} report`} />
                 <PhotoTag danger={critical} pulse={critical}>{rc.urgency}</PhotoTag>
               </Link>
@@ -253,7 +340,7 @@ export const UnclaimedReportsPanel = ({ reports = [], busyId = '', onClaim }) =>
                 <p className="truncate text-xs text-ink-500">
                   <MapPin className="mr-1 inline h-3 w-3" />
                   {rc.location?.city}
-                  {rc.createdAt ? ` · reported ${formatRelativeTime(rc.createdAt).toLowerCase()}` : ''}
+                  {rc.createdAt ? ` · ${reportedText(rc.createdAt)}` : ''}
                 </p>
                 <p className="line-clamp-1 text-xs text-ink-500">{rc.description}</p>
                 <div className="pt-1.5">
@@ -296,7 +383,7 @@ export const UnclaimedReportsPanel = ({ reports = [], busyId = '', onClaim }) =>
       )}
       {reports.length > 0 && (
         <Link
-          to="/rescue"
+          to="/rescue?view=map"
           className="mt-auto inline-flex items-center justify-center gap-1 pt-2 text-xs font-bold text-brand-600 hover:underline"
         >
           See all cases on the rescue map <ArrowRight className="h-3.5 w-3.5" />
@@ -314,7 +401,16 @@ const SHIFT_KINDS = [
   [Megaphone, 'Adoption drives', 'Meet new families'],
 ];
 
-export const VolunteerShiftsPanel = ({ opportunities = [] }) => (
+const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0));
+
+export const VolunteerShiftsPanel = ({ opportunities = [], mySignups = [] }) => {
+  // Shifts this person already joined (today or later), soonest first.
+  const mine = (mySignups || [])
+    .filter((o) => o?.date && new Date(o.date) >= startOfToday())
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+  const mineIds = new Set(mine.map((o) => String(o._id)));
+  const open = opportunities.filter((o) => !mineIds.has(String(o._id)));
+  return (
   <motion.div {...rise(0)} className="lg:col-span-7">
     <Card className="flex h-full flex-col gap-5 sm:flex-row">
       <div className="group relative h-48 shrink-0 overflow-hidden rounded-2xl sm:h-auto sm:min-h-56 sm:w-56">
@@ -328,7 +424,44 @@ export const VolunteerShiftsPanel = ({ opportunities = [] }) => (
           <h2 className="font-display text-xl font-bold">Open Volunteer Opportunities</h2>
           <Link to="/volunteer"><Button size="xs" variant="outline">All Shifts</Button></Link>
         </div>
-        {opportunities.length === 0 ? (
+        {mine.length > 0 && (
+          <div className="mb-3 space-y-2">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-brand-700">
+              Your upcoming shifts
+            </p>
+            {mine.slice(0, 2).map((opp, i) => (
+              <motion.div key={opp._id} {...rise(i)}>
+                <Link
+                  to="/volunteer"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-brand-300 bg-brand-50 p-3 transition hover:shadow-sm"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CalendarCheck className="h-4 w-4 shrink-0 text-brand-700" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-ink-900">{opp.title}</p>
+                      <p className="text-xs text-ink-500">
+                        {formatDate(opp.date)} · {opp.location?.city}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-brand-500 px-2.5 py-1 text-[11px] font-bold text-white">
+                    Signed up
+                  </span>
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        )}
+        {open.length === 0 && mine.length > 0 ? (
+          <div className="flex flex-1 flex-col">
+            <p className="text-sm text-ink-500">No other open shifts right now.</p>
+            <Link to="/volunteer" className="mt-auto pt-4">
+              <Button size="sm" variant="outline" leftIcon={<CalendarDays className="h-4 w-4" />}>
+                Browse volunteer tasks
+              </Button>
+            </Link>
+          </div>
+        ) : open.length === 0 ? (
           <div className="flex flex-1 flex-col">
             <p className="text-sm text-ink-500">
               No upcoming shifts right now. Shelters post new shifts every week.
@@ -362,7 +495,7 @@ export const VolunteerShiftsPanel = ({ opportunities = [] }) => (
           </div>
         ) : (
           <div className="space-y-2.5">
-            {opportunities.slice(0, 3).map((opp, i) => (
+            {open.slice(0, mine.length ? 2 : 3).map((opp, i) => (
               <motion.div key={opp._id} {...rise(i + 1)}>
                 <Link
                   to="/volunteer"
@@ -380,12 +513,18 @@ export const VolunteerShiftsPanel = ({ opportunities = [] }) => (
                 </Link>
               </motion.div>
             ))}
+            <Link to="/volunteer" className="block pt-1">
+              <Button size="sm" variant="outline" leftIcon={<CalendarDays className="h-4 w-4" />}>
+                See all shifts
+              </Button>
+            </Link>
           </div>
         )}
       </div>
     </Card>
   </motion.div>
-);
+  );
+};
 
 /* ---------------- Badges as medals ---------------- */
 const BADGE_ICONS = { sparkles: Sparkles, shield: Shield, heart: Heart, truck: Truck, megaphone: Megaphone, award: Award };

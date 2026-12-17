@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
-  CheckSquare,
+  Backpack,
+  Check,
   Copy,
+  FileText,
+  HeartPulse,
+  RotateCcw,
+  Truck,
   LocateFixed,
   Package,
   Printer,
   Share2,
-  ShieldAlert,
   Siren,
-  Square,
   WifiOff,
 } from 'lucide-react';
 import api from '../api/axios';
@@ -27,7 +31,6 @@ import {
   Card,
   CardBody,
   CardHeader,
-  ProgressBar,
   Select,
   SkeletonCard,
 } from '../components/ui';
@@ -53,6 +56,144 @@ const normalizeCity = (city, knownCities = DEFAULT_CITIES) => {
   return known || trimmed;
 };
 
+// Photo, icon and photo focus point for each checklist card.
+const CHECKLIST_LOOK = {
+  firstAid: { icon: HeartPulse, image: IMAGES.INJURED_DOG, pos: '50% 55%', short: 'First aid' },
+  transport: { icon: Truck, image: IMAGES.SHELTER, pos: '50% 60%', short: 'Safe transport' },
+  evacuation: { icon: Backpack, image: IMAGES.PETS_AT_HOME, pos: '50% 45%', short: 'Evacuation' },
+  documents: { icon: FileText, image: IMAGES.VET_PUPPY, pos: '50% 40%', short: 'Documents' },
+};
+
+const ChecklistRing = ({ done, total }) => {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const pct = total ? done / total : 0;
+  return (
+    <div className="relative h-12 w-12 shrink-0">
+      <svg viewBox="0 0 44 44" className="h-12 w-12 -rotate-90">
+        <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="4" />
+        <motion.circle
+          cx="22"
+          cy="22"
+          r={r}
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          initial={false}
+          animate={{ strokeDashoffset: c * (1 - pct) }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold text-white">
+        {done}/{total}
+      </span>
+    </div>
+  );
+};
+
+const ChecklistCard = ({ groupKey, group, checkedMap, onToggle, onReset, index }) => {
+  const look = CHECKLIST_LOOK[groupKey] || CHECKLIST_LOOK.firstAid;
+  const Icon = look.icon;
+  const done = group.items.filter((_, idx) => checkedMap[`${groupKey}:${idx}`]).length;
+  const complete = done === group.items.length;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.45, delay: index * 0.08 }}
+      className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-soft-sm"
+    >
+      <div className="group relative h-32 overflow-hidden">
+        <img
+          src={look.image}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+          style={{ objectPosition: look.pos }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0f3d30]/90 via-[#0f3d30]/55 to-transparent" />
+        <div className="absolute inset-0 flex items-center justify-between gap-3 px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white backdrop-blur-sm">
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="font-display text-lg font-bold leading-tight text-white">
+                {group.title.replace(/ Checklist$/, '')}
+              </h3>
+              <p className="text-xs font-semibold text-white/80">
+                {complete ? 'All done, you are ready' : `${group.items.length - done} left to check`}
+              </p>
+            </div>
+          </div>
+          <ChecklistRing done={done} total={group.items.length} />
+        </div>
+      </div>
+
+      <ul className="flex-1 divide-y divide-line">
+        {group.items.map((item, idx) => {
+          const checked = Boolean(checkedMap[`${groupKey}:${idx}`]);
+          return (
+            <li key={item}>
+              <button
+                type="button"
+                onClick={() => onToggle(groupKey, idx)}
+                aria-pressed={checked}
+                className={cn(
+                  'flex w-full items-start gap-3 px-5 py-3 text-left transition-colors',
+                  checked ? 'bg-brand-50/60' : 'hover:bg-surface-2/60'
+                )}
+              >
+                <span
+                  className={cn(
+                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                    checked ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-700/25 bg-surface'
+                  )}
+                >
+                  <AnimatePresence>
+                    {checked && (
+                      <motion.span
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        exit={{ scale: 0 }}
+                        transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                      >
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </span>
+                <span
+                  className={cn(
+                    'text-sm leading-snug',
+                    checked ? 'text-ink-500 line-through decoration-ink-500/40' : 'font-semibold text-ink-900'
+                  )}
+                >
+                  {item}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {done > 0 && (
+        <button
+          type="button"
+          onClick={() => onReset(groupKey)}
+          className="inline-flex items-center justify-center gap-1.5 border-t border-line px-5 py-2.5 text-xs font-bold text-ink-500 transition hover:text-brand-600"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Reset this list
+        </button>
+      )}
+    </motion.div>
+  );
+};
+
 const EmergencyPage = () => {
   const { isAuthenticated, user } = useAuth();
 
@@ -61,7 +202,9 @@ const EmergencyPage = () => {
   const [knownCities, setKnownCities] = useState(DEFAULT_CITIES);
   const [helplines, setHelplines] = useState(FALLBACK_EMERGENCY_HELPLINES);
   const [pets, setPets] = useState([]);
+  // Pet id, or "case:<id>" for one of a rescuer's own rescue cases.
   const [selectedPetId, setSelectedPetId] = useState('');
+  const [rescueCases, setRescueCases] = useState([]);
   const [cityFallback, setCityFallback] = useState(() => normalizeCity(user?.city));
   const [noClinicCity, setNoClinicCity] = useState('');
   const requestIdRef = useRef(0);
@@ -182,11 +325,22 @@ const EmergencyPage = () => {
         .then((res) => {
           const list = res.data?.data?.pets || [];
           setPets(list);
-          if (list[0]?._id) setSelectedPetId(list[0]._id);
+          if (list[0]?._id) setSelectedPetId((cur) => cur || list[0]._id);
         })
         .catch(() => {});
     }
-  }, [isAuthenticated]);
+    // Rescuers usually bring a stray, not their own pet: offer their open cases too.
+    if (isAuthenticated && user?.role === 'rescuer') {
+      api
+        .get('/rescues', { params: { assignedToMe: 'true', status: 'open', limit: 20 } })
+        .then((res) => {
+          const list = res.data?.data?.rescues || [];
+          setRescueCases(list);
+          if (list[0]?._id) setSelectedPetId((cur) => cur || `case:${list[0]._id}`);
+        })
+        .catch(() => {});
+    }
+  }, [isAuthenticated, user?.role]);
 
   const requestLocation = useCallback(() => {
     // Show clinics immediately; GPS only re-sorts them by distance when it arrives
@@ -222,11 +376,43 @@ const EmergencyPage = () => {
     [pets, selectedPetId]
   );
 
-  const suppliesSpecies = selectedPet?.species || 'dog';
+  const selectedCase = useMemo(
+    () =>
+      selectedPetId.startsWith('case:')
+        ? rescueCases.find((r) => `case:${r._id}` === selectedPetId) || null
+        : null,
+    [rescueCases, selectedPetId]
+  );
+
+  const suppliesSpecies =
+    selectedPet?.species || String(selectedCase?.animalType || '').toLowerCase() || 'dog';
   const suppliesList =
     SUPPLIES_BY_SPECIES[suppliesSpecies] || SUPPLIES_BY_SPECIES.other;
 
+  // "Street, City" without repeating the city when the address already has it.
+  const caseAddress = (rc) => {
+    const address = rc?.location?.address || '';
+    const city = rc?.location?.city || '';
+    if (!address) return city;
+    if (!city || address.toLowerCase().includes(city.toLowerCase())) return address;
+    return `${address}, ${city}`;
+  };
+
+  const buildCaseSummaryText = (rc) =>
+    [
+      'PAWCONNECT RESCUE CASE EMERGENCY SUMMARY',
+      `Animal: ${rc.animalType || 'Unknown'} (${String(rc.condition || 'unknown').replace(/-/g, ' ')})`,
+      `Urgency: ${rc.urgency || 'unknown'} | Status: ${String(rc.status || '').replace(/-/g, ' ')}`,
+      `Found at: ${caseAddress(rc) || 'Not recorded'}`,
+      `Reported: ${rc.createdAt ? formatDate(rc.createdAt) : 'Unknown'}`,
+      `What was seen: ${rc.description || 'No description'}`,
+      `Reported by: ${rc.reporterContact?.name || 'N/A'} (${rc.reporterContact?.phone || 'N/A'})`,
+      `Rescuer: ${user?.name || 'N/A'}${user?.phone ? ` (${user.phone})` : ''}`,
+      `Case link: ${window.location.origin}/rescue/${rc._id}`,
+    ].join('\n');
+
   const buildSummaryText = () => {
+    if (selectedCase) return buildCaseSummaryText(selectedCase);
     if (!selectedPet) {
       return 'PawConnect Emergency Summary: Please contact a 24/7 veterinarian immediately.';
     }
@@ -262,7 +448,7 @@ const EmergencyPage = () => {
   const handleCopySummary = async () => {
     try {
       await navigator.clipboard.writeText(buildSummaryText());
-      toast.success('Medical summary copied to clipboard!');
+      toast.success('Emergency summary copied to clipboard!');
     } catch {
       toast.error('Clipboard permission unavailable.');
     }
@@ -273,7 +459,9 @@ const EmergencyPage = () => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Emergency Info: ${selectedPet?.name || 'Pet'}`,
+          title: `Emergency Info: ${
+            selectedPet?.name || (selectedCase ? `${selectedCase.animalType} rescue` : 'Pet')
+          }`,
           text,
         });
         return;
@@ -288,6 +476,21 @@ const EmergencyPage = () => {
     const key = `${groupKey}:${idx}`;
     setCheckedMap((prev) => ({ ...prev, [key]: !prev[key] }));
   };
+
+  const resetChecklist = (groupKey) => {
+    setCheckedMap((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(`${groupKey}:`)))
+    );
+  };
+
+  const checklistTotals = Object.entries(EMERGENCY_CHECKLISTS).reduce(
+    (acc, [groupKey, group]) => {
+      acc.total += group.items.length;
+      acc.done += group.items.filter((_, idx) => checkedMap[`${groupKey}:${idx}`]).length;
+      return acc;
+    },
+    { done: 0, total: 0 }
+  );
 
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
@@ -307,7 +510,7 @@ const EmergencyPage = () => {
         <div className="relative z-10 flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div className="space-y-2">
             <Badge variant="danger" dot>
-              <Siren className="h-3.5 w-3.5" /> Module 05 · Emergency Pet Assistance
+              <Siren className="h-3.5 w-3.5" /> Emergency Pet Assistance
             </Badge>
             <h1 className="font-display text-3xl font-extrabold text-ink-900 sm:text-4xl">
               24/7 Pet Emergency Center
@@ -326,7 +529,7 @@ const EmergencyPage = () => {
               size="lg"
               showWhatsApp={false}
             />
-            <Link to="/rescue">
+            <Link to="/rescue/report">
               <Button variant="outline" size="lg">
                 Report Stray Rescue
               </Button>
@@ -516,19 +719,27 @@ const EmergencyPage = () => {
                 ER Ready Card
               </Badge>
               <h2 className="font-display text-lg font-bold leading-tight text-ink-900 sm:text-xl">
-                Pet Emergency Medical Summary
+                {selectedCase ? 'Rescue Case Emergency Summary' : 'Pet Emergency Medical Summary'}
               </h2>
             </div>
-            {pets.length > 0 && (
+            {pets.length + rescueCases.length > 0 && (
               <Select
-                aria-label="Choose pet"
+                aria-label="Choose pet or rescue case"
                 value={selectedPetId}
                 onChange={(e) => setSelectedPetId(e.target.value)}
                 wrapperClassName="w-full sm:max-w-xs 2xl:w-56 2xl:shrink-0"
-                options={pets.map((p) => ({
-                  value: p._id,
-                  label: `${p.name} (${p.species})`,
-                }))}
+                options={[
+                  ...pets.map((p) => ({
+                    value: p._id,
+                    label: `${p.name} (${p.species})`,
+                  })),
+                  ...rescueCases.map((r) => ({
+                    value: `case:${r._id}`,
+                    label: `Rescue: ${String(r.animalType || 'animal').replace(/^./, (c) => c.toUpperCase())} · ${
+                      r.location?.city || 'case'
+                    }`,
+                  })),
+                ]}
               />
             )}
           </div>
@@ -543,6 +754,78 @@ const EmergencyPage = () => {
                 <Link to="/login" className="mt-3 inline-block">
                   <Button size="sm">Sign In to Load Pet Card</Button>
                 </Link>
+              </div>
+            ) : selectedCase ? (
+              <div className="space-y-4 rounded-2xl border border-ink-700/10 bg-ivory p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700/10 pb-3">
+                  <div className="min-w-0">
+                    <h3 className="break-words font-display text-2xl font-bold capitalize text-ink-900">
+                      {selectedCase.animalType} · {String(selectedCase.condition || '').replace(/-/g, ' ')}
+                    </h3>
+                    <p className="text-xs font-bold capitalize text-ink-700">
+                      Status: {String(selectedCase.status || '').replace(/-/g, ' ')}
+                      {selectedCase.createdAt && ` · reported ${formatDate(selectedCase.createdAt)}`}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={selectedCase.urgency === 'critical' || selectedCase.urgency === 'high' ? 'danger' : 'brand'}
+                    className="capitalize"
+                  >
+                    Urgency: {selectedCase.urgency || 'unknown'}
+                  </Badge>
+                </div>
+
+                <div className="grid gap-3 text-xs sm:grid-cols-2">
+                  <div className="rounded-xl bg-danger-50/70 p-3">
+                    <p className="font-extrabold text-danger">What was seen</p>
+                    <p className="mt-1 font-semibold text-ink-900">
+                      {selectedCase.description || 'No description'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-accent-50 p-3">
+                    <p className="font-extrabold text-ink-900">Found at</p>
+                    <p className="mt-1 font-semibold text-ink-700">
+                      {caseAddress(selectedCase) || 'Not recorded'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-ink-700/10 p-3 text-xs">
+                  <p className="font-extrabold text-ink-700">Reported by</p>
+                  <p className="mt-1 font-bold text-ink-900">
+                    {selectedCase.reporterContact?.name || 'Not given'}
+                  </p>
+                  {selectedCase.reporterContact?.phone ? (
+                    <PhoneNumberButton
+                      className="mt-1.5"
+                      phone={selectedCase.reporterContact.phone}
+                      whatsappMessage={`Hi, I'm the PawConnect rescuer for the ${selectedCase.animalType} you reported.`}
+                    />
+                  ) : (
+                    <p className="mt-1 text-ink-700">No phone given</p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1 print:hidden">
+                  <Link to={`/rescue/${selectedCase._id}`}>
+                    <Button size="sm" variant="outline">Open Case Timeline</Button>
+                  </Link>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCopySummary}
+                    leftIcon={<Copy className="h-3.5 w-3.5" />}
+                  >
+                    Copy Summary
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleShareSummary}
+                    leftIcon={<Share2 className="h-3.5 w-3.5" />}
+                  >
+                    Share with Vet
+                  </Button>
+                </div>
               </div>
             ) : !selectedPet ? (
               <div className="rounded-2xl border border-ink-700/10 bg-ivory p-5 text-center">
@@ -705,66 +988,47 @@ const EmergencyPage = () => {
 
       {/* 4 Interactive Checklists */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-danger" />
-          <h2 className="font-display text-2xl font-bold text-ink-900">
-            Preparedness &amp; First-Aid Checklists
-          </h2>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-ink-900">
+              Preparedness &amp; First-Aid Checklists
+            </h2>
+            <p className="mt-1 text-sm text-ink-500">
+              Tick things off as you get ready. Your progress is saved on this device.
+            </p>
+          </div>
+          <div className="min-w-[200px]">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-700">
+              <span>Overall readiness</span>
+              <span>
+                {checklistTotals.done} of {checklistTotals.total}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
+              <motion.div
+                className="h-full rounded-full bg-brand-500"
+                initial={false}
+                animate={{
+                  width: `${checklistTotals.total ? (checklistTotals.done / checklistTotals.total) * 100 : 0}%`,
+                }}
+                transition={{ duration: 0.5 }}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
-          {Object.entries(EMERGENCY_CHECKLISTS).map(([groupKey, group]) => {
-            const doneCount = group.items.filter(
-              (_, idx) => checkedMap[`${groupKey}:${idx}`]
-            ).length;
-
-            return (
-              <Card key={groupKey}>
-                <CardHeader>
-                  <h3 className="font-display text-lg font-bold text-ink-900">
-                    {group.title}
-                  </h3>
-                  <Badge variant="success" size="sm">
-                    {doneCount}/{group.items.length}
-                  </Badge>
-                </CardHeader>
-                <CardBody className="space-y-3">
-                  <ProgressBar
-                    value={doneCount}
-                    max={group.items.length}
-                    showPercentage={false}
-                    variant="success"
-                    size="sm"
-                  />
-                  <div className="space-y-2">
-                    {group.items.map((item, idx) => {
-                      const checked = Boolean(checkedMap[`${groupKey}:${idx}`]);
-                      return (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => toggleChecklistItem(groupKey, idx)}
-                          className={cn(
-                            'flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold transition',
-                            checked
-                              ? 'border-success/35 bg-success-50 text-success-700 line-through'
-                              : 'text-ink-700/10 bg-surface-2/40 text-ink-900 hover:bg-surface-2/75'
-                          )}
-                        >
-                          {checked ? (
-                            <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-success-700" />
-                          ) : (
-                            <Square className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
-                          )}
-                          <span>{item}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </CardBody>
-              </Card>
-            );
-          })}
+          {Object.entries(EMERGENCY_CHECKLISTS).map(([groupKey, group], index) => (
+            <ChecklistCard
+              key={groupKey}
+              groupKey={groupKey}
+              group={group}
+              checkedMap={checkedMap}
+              onToggle={toggleChecklistItem}
+              onReset={resetChecklist}
+              index={index}
+            />
+          ))}
         </div>
       </section>
     </PageTransition>

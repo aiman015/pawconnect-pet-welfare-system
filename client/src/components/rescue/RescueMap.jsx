@@ -1,5 +1,5 @@
 
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
   Marker,
@@ -12,6 +12,7 @@ import L from 'leaflet';
 import ClusterLayer from '../common/ClusterLayer';
 import { GOOGLE_MAPS_KEY } from '../vets/mapShared';
 import { getPinColor, PIN_COLOR_MAP } from './rescueConstants';
+import { buildRescuePopupHtml } from './rescueMapShared';
 
 const GoogleRescueMap = lazy(() => import('./GoogleRescueMap'));
 
@@ -31,13 +32,6 @@ const PIN_ICONS = {
   green: createRescuePin(PIN_COLOR_MAP.green.hex, '✓'),
 };
 
-const escapeHtml = (str = '') =>
-  String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
 const getRescuePosition = (rescue) => {
   const coords = rescue?.location?.coordinates;
   if (!Array.isArray(coords) || coords.length !== 2) return null;
@@ -51,28 +45,44 @@ const getRescuePosition = (rescue) => {
 
 const MapViewport = ({ rescues, center, zoom, fitToRescues }) => {
   const map = useMap();
+  const lastKey = useRef(null);
 
   useEffect(() => {
-    if (fitToRescues) {
-      const points = rescues.map(getRescuePosition).filter(Boolean);
+    // Only move the map when the pins or the chosen place really change,
+    // not on every redraw, so the user can pan and zoom freely.
+    const key = fitToRescues
+      ? rescues
+          .map(getRescuePosition)
+          .filter(Boolean)
+          .map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`)
+          .join('|')
+      : `${center?.[0]},${center?.[1]},${zoom}`;
+    if (lastKey.current === key) return;
+    const firstMove = lastKey.current === null;
+    lastKey.current = key;
+    // Wait until Leaflet has finished setting the map up, and don't animate the
+    // very first move: moving a half-ready map throws "_leaflet_pos" errors.
+    const animate = !firstMove;
 
-      if (points.length > 1) {
-        map.fitBounds(points, {
-          padding: [36, 36],
-          maxZoom: 13,
-        });
-      } else if (points.length === 1) {
-        map.setView(points[0], 13, { animate: true });
-      } else if (Array.isArray(center) && center.length === 2) {
-        map.setView(center, zoom || map.getZoom(), { animate: true });
+    const move = () => {
+      if (fitToRescues) {
+        const points = rescues.map(getRescuePosition).filter(Boolean);
+
+        if (points.length > 1) {
+          map.fitBounds(points, { padding: [36, 36], maxZoom: 13, animate });
+        } else if (points.length === 1) {
+          map.setView(points[0], 13, { animate });
+        } else if (Array.isArray(center) && center.length === 2) {
+          map.setView(center, zoom || map.getZoom(), { animate });
+        }
+        return;
       }
 
-      return;
-    }
-
-    if (Array.isArray(center) && center.length === 2) {
-      map.setView(center, zoom || map.getZoom(), { animate: true });
-    }
+      if (Array.isArray(center) && center.length === 2) {
+        map.setView(center, zoom || map.getZoom(), { animate });
+      }
+    };
+    map.whenReady(move);
   }, [map, rescues, center, zoom, fitToRescues]);
 
   return null;
@@ -114,32 +124,7 @@ const LeafletRescueMap = ({
         const colorKey = getPinColor(rescue);
         const icon = PIN_ICONS[colorKey] || PIN_ICONS.orange;
 
-        const popupHtml = `
-          <div style="min-width:190px;font-family:Nunito,sans-serif;">
-            <p style="font-size:12px;font-weight:800;text-transform:capitalize;color:#22302A;margin:0 0 4px;">
-              ${escapeHtml(rescue.animalType)} · ${escapeHtml(
-                String(rescue.condition || '').replace(/-/g, ' ')
-              )}
-            </p>
-            <p style="font-size:11px;color:#667A6F;margin:0 0 4px;">
-              ${escapeHtml(
-                rescue.location?.address || rescue.location?.city || ''
-              )}
-            </p>
-            <p style="font-size:11px;font-weight:700;text-transform:capitalize;color:#1F4D3A;margin:0 0 8px;">
-              Status: ${escapeHtml(
-                String(rescue.status || '').replace(/-/g, ' ')
-              )}
-            </p>
-            <button
-              type="button"
-              data-route="/rescue/${escapeHtml(rescue._id)}"
-              style="background:#1F4D3A;color:#FFFFFF;border:0;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;"
-            >
-              View Case
-            </button>
-          </div>
-        `;
+        const popupHtml = buildRescuePopupHtml(rescue);
 
         return {
           id: rescue._id,

@@ -20,6 +20,7 @@ import {
 import { IMAGES } from '../../constants/images';
 import { formatCurrency, formatRelativeTime } from '../../utils/formatters';
 import { resolveMediaUrl } from '../../utils/media';
+import { formatRescueAddress } from './rescueMapShared';
 
 const RescueCaseCard = ({
   rescue,
@@ -88,7 +89,7 @@ const RescueCaseCard = ({
                 <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-ink-700">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-500" />
                   <span className="truncate">
-                    {rescue.location?.address}, {rescue.location?.city}
+                    {formatRescueAddress(rescue.location)}
                   </span>
                 </p>
               </div>

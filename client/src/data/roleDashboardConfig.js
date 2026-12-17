@@ -171,7 +171,7 @@ export const ROLE_DASHBOARD_VIEWS = {
       { label: 'Resolved', value: '0', note: 'Safe & rehomed', icon: CheckCircle2, tone: 'success' },
     ],
     quickActions: [
-      { label: 'View Rescue Map', to: '/rescue', variant: 'primary' },
+      { label: 'View Rescue Map', to: '/rescue?view=map', variant: 'primary' },
       { label: 'Browse Volunteer Tasks', to: '/volunteer', variant: 'outline' },
       { label: 'Emergency Triage', to: '/emergency', variant: 'danger' },
     ],

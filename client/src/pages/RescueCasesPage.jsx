@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   AlertTriangle,
@@ -42,7 +42,11 @@ const RescueCasesPage = () => {
   const { refreshNotifications } = useNotifications();
   const canClaim = ['rescuer', 'shelter', 'admin'].includes(user?.role);
 
-  const [viewMode, setViewMode] = useState('cards'); // cards | map
+  // "?view=map" opens straight on the map (e.g. from "View Rescue Map").
+  const [searchParams] = useSearchParams();
+  const [viewMode, setViewModeRaw] = useState(
+    searchParams.get('view') === 'map' ? 'map' : 'cards'
+  ); // cards | map
   const [rescues, setRescues] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -50,7 +54,8 @@ const RescueCasesPage = () => {
   const [claimingId, setClaimingId] = useState('');
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  // "Active" cases by default: resolved ones only when asked for.
+  const [statusFilter, setStatusFilter] = useState('open');
   const [urgencyFilter, setUrgencyFilter] = useState('all');
   const [conditionFilter, setConditionFilter] = useState('all');
   const [animalFilter, setAnimalFilter] = useState('all');
@@ -59,11 +64,24 @@ const RescueCasesPage = () => {
 
   const debouncedSearch = useDebounce(search, 300);
 
+  // Switching between cards and map starts again from page 1.
+  const setViewMode = (mode) => {
+    setViewModeRaw(mode);
+    setPage(1);
+  };
+
+  // Clicking "View Rescue Map" again while already here still opens the map.
+  const viewParam = searchParams.get('view');
+  useEffect(() => {
+    if (viewParam === 'map') setViewModeRaw('map');
+  }, [viewParam]);
+
   const fetchRescues = useCallback(async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const params = { page, limit: viewMode === 'map' ? 30 : 9 };
+      // The map shows up to 50 cases at once (the most the server sends).
+      const params = { page: viewMode === 'map' ? 1 : page, limit: viewMode === 'map' ? 50 : 9 };
       if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
       if (statusFilter !== 'all') params.status = statusFilter;
       if (urgencyFilter !== 'all') params.urgency = urgencyFilter;
@@ -116,7 +134,7 @@ const RescueCasesPage = () => {
 
   const resetFilters = () => {
     setSearch('');
-    setStatusFilter('all');
+    setStatusFilter('open');
     setUrgencyFilter('all');
     setConditionFilter('all');
     setAnimalFilter('all');
@@ -205,7 +223,7 @@ const RescueCasesPage = () => {
             }}
             options={[
               { value: 'all', label: 'All Statuses' },
-              { value: 'open', label: 'Active (Not Resolved)' },
+              { value: 'open', label: 'Active cases' },
               ...RESCUE_STATUS_STEPS.map((s) => ({
                 value: s.key,
                 label: s.label,
@@ -283,6 +301,13 @@ const RescueCasesPage = () => {
           onAction={resetFilters}
         />
       ) : viewMode === 'map' ? (
+        <>
+        {pagination.total > rescues.length && (
+          <p className="rounded-xl border border-accent-500/40 bg-accent-50 px-4 py-2.5 text-xs font-semibold text-ink-900">
+            Showing the {rescues.length} newest of {pagination.total} matching cases. Use the
+            filters (city, urgency…) to see the others on the map.
+          </p>
+        )}
         <RescueMap
           rescues={rescues}
           heightClass="h-[560px]"
@@ -297,6 +322,7 @@ const RescueCasesPage = () => {
           zoom={cityFilter === 'all' ? 6 : 12}
           fitToRescues
         />
+        </>
       ) : (
         <>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
