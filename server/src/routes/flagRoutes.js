@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { submitContentFlag } from '../controllers/flagController.js';
+import {
+  getFlagsAboutMyContent,
+  getMyFlags,
+  reviewFlagAsOwner,
+  submitContentFlag,
+} from '../controllers/flagController.js';
 import { FLAG_REASONS, FLAG_TARGET_TYPES } from '../models/ContentFlag.js';
 import protect from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
@@ -22,6 +27,17 @@ router.post(
   ],
   validate,
   submitContentFlag
+);
+
+// The reporter's own reports, and reports about content the user posted.
+router.get('/mine', protect, getMyFlags);
+router.get('/received', protect, getFlagsAboutMyContent);
+router.patch(
+  '/:id/review',
+  protect,
+  [body('action').isIn(['dismiss', 'remove_content']).withMessage('Action must be dismiss or remove_content.')],
+  validate,
+  reviewFlagAsOwner
 );
 
 export default router;

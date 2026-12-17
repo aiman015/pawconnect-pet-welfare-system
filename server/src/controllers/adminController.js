@@ -16,6 +16,7 @@ import Notification from '../models/Notification.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { apiSuccess } from '../utils/apiResponse.js';
+import { notifyReporters, resolveFlagsForRemovedContent } from '../utils/flagResolution.js';
 
 const MODERATION_MODELS = {
   clinic: {
@@ -547,16 +548,13 @@ export const deleteModeratedContent = asyncHandler(async (req, res) => {
 
   await doc.deleteOne();
 
-  await ContentFlag.updateMany(
-    { targetType: type, targetId: id, status: 'pending' },
-    {
-      $set: {
-        status: 'content_removed',
-        reviewedBy: req.user._id,
-        reviewNote: reason,
-      },
-    }
-  );
+  // Close every pending report on it and tell the reporters.
+  await resolveFlagsForRemovedContent({
+    targetType: type,
+    targetId: id,
+    reviewedBy: req.user._id,
+    note: reason,
+  });
 
   await writeAudit({
     adminId: req.user._id,
@@ -612,6 +610,14 @@ export const resolveFlag = asyncHandler(async (req, res) => {
     flag.reviewedBy = req.user._id;
     flag.reviewNote = note || 'Flagged content removed by admin';
     await flag.save();
+    // Tell this reporter, then close the other pending reports on the same content.
+    await notifyReporters([flag], 'content_removed', note);
+    await resolveFlagsForRemovedContent({
+      targetType: flag.targetType,
+      targetId: flag.targetId,
+      reviewedBy: req.user._id,
+      note: flag.reviewNote,
+    });
 
     await writeAudit({
       adminId: req.user._id,
@@ -626,6 +632,7 @@ export const resolveFlag = asyncHandler(async (req, res) => {
     flag.reviewedBy = req.user._id;
     flag.reviewNote = note || 'Reviewed & dismissed by admin';
     await flag.save();
+    await notifyReporters([flag], 'dismissed', note);
 
     await writeAudit({
       adminId: req.user._id,
