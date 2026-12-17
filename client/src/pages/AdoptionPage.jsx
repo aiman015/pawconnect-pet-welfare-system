@@ -39,6 +39,10 @@ const AdoptionPage = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
   const canPost = ['shelter', 'rescuer', 'admin'].includes(user?.role);
+  // Shelters and admins list pets; they don't adopt, so they get "My listings"
+  // instead of lifestyle preferences and recommendations.
+  const isOrgLister = ['shelter', 'admin'].includes(user?.role);
+  const [mineOnly, setMineOnly] = useState(false);
 
   const [pets, setPets] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
@@ -87,6 +91,10 @@ const AdoptionPage = () => {
         setPagination({ total: list.length, page: 1, totalPages: 1 });
       } else {
         const params = { page, limit: 9 };
+        if (mineOnly) {
+          params.postedByMe = 'true';
+          params.status = 'all';
+        }
         if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
         if (species !== 'all') params.species = species;
         if (gender !== 'all') params.gender = gender;
@@ -111,6 +119,7 @@ const AdoptionPage = () => {
     }
   }, [
     recommendedMode,
+    mineOnly,
     isAuthenticated,
     page,
     debouncedSearch,
@@ -165,6 +174,18 @@ const AdoptionPage = () => {
         actions={
           <>
         <div className="flex flex-wrap gap-2.5">
+          {isOrgLister ? (
+            <Button
+              variant={mineOnly ? 'accent' : 'outline'}
+              onClick={() => {
+                setMineOnly((v) => !v);
+                setPage(1);
+              }}
+              leftIcon={<SlidersHorizontal className="h-4 w-4" />}
+            >
+              {mineOnly ? 'Showing my listings' : 'My listings'}
+            </Button>
+          ) : (
           <Button
             variant="outline"
             onClick={handleOpenPrefs}
@@ -172,7 +193,8 @@ const AdoptionPage = () => {
           >
             Lifestyle Preferences
           </Button>
-          {isAuthenticated && (
+          )}
+          {isAuthenticated && !isOrgLister && (
             <Button
               variant={recommendedMode ? 'outline' : 'accent'}
               onClick={() => setRecommendedMode((prev) => !prev)}
@@ -339,6 +361,7 @@ const AdoptionPage = () => {
 
       {/* FR-ADO-09: prompt users without saved preferences */}
       {isAuthenticated &&
+        !isOrgLister &&
         !loading &&
         pets.length > 0 &&
         pets.every((p) => typeof p.compatibilityScore !== 'number') && (

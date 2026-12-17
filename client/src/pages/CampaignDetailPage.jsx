@@ -31,6 +31,7 @@ import {
   formatCurrency,
   formatDate,
   formatRelativeTime,
+  isCampaignPastDeadline,
 } from '../utils/formatters';
 import { getFriendlyErrorMessage } from '../utils/validators';
 
@@ -84,7 +85,8 @@ const CampaignDetailPage = () => {
     0,
     (campaign.targetAmount || 0) - (campaign.collectedAmount || 0)
   );
-  const canDonate = campaign.status === 'active';
+  const expired = campaign.status === 'active' && isCampaignPastDeadline(campaign);
+  const canDonate = campaign.status === 'active' && !expired;
 
   return (
     <PageTransition className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
@@ -99,6 +101,7 @@ const CampaignDetailPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <ReportContentButton
             targetType="campaign"
+            ownerId={campaign.createdBy}
             targetId={campaign._id}
             targetTitle={campaign.title}
           />
@@ -194,9 +197,8 @@ const CampaignDetailPage = () => {
                     </p>
                   </div>
                   <Link to={`/rescue/${campaign.linkedRescueCase._id}`}>
-                    <Button size="sm" variant="outline">
+                    <Button size="sm" variant="outline" rightIcon={<ExternalLink className="h-3.5 w-3.5" />}>
                       View Rescue Timeline
-                      <ExternalLink className="h-3.5 w-3.5" />
                     </Button>
                   </Link>
                 </div>
@@ -256,8 +258,8 @@ const CampaignDetailPage = () => {
                   size="lg"
                   className="w-full"
                   onClick={() => setDonateOpen(true)}
+                  leftIcon={<HeartHandshake className="h-5 w-5" />}
                 >
-                  <HeartHandshake className="h-5 w-5" />
                   Donate / Sponsor (Demo)
                 </Button>
               ) : (
@@ -265,6 +267,8 @@ const CampaignDetailPage = () => {
                   <CheckCircle2 className="h-5 w-5" />
                   {campaign.status === 'completed'
                     ? 'Campaign Fully Funded — Thank You!'
+                    : expired
+                    ? 'The deadline has passed, so this campaign is closed'
                     : 'This campaign is closed'}
                 </div>
               )}

@@ -146,6 +146,7 @@ const LostFoundDetailPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <ReportContentButton
             targetType="lostfound"
+            ownerId={post.user}
             targetId={post._id}
             targetTitle={post.petName || `${post.type} ${post.species}`}
           />

@@ -772,9 +772,9 @@ const EmergencyPage = () => {
           </div>
         )}
 
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Clinic list */}
-          <div className="flex flex-col gap-3 lg:col-span-5">
+          <div className="flex min-w-0 flex-col gap-3 lg:col-span-5">
             {loadingClinics ? (
               [1, 2, 3].map((i) => <SkeletonCard key={i} />)
             ) : clinics.length === 0 ? (
@@ -848,7 +848,7 @@ const EmergencyPage = () => {
           </div>
 
           {/* Map */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div>

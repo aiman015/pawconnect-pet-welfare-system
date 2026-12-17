@@ -259,7 +259,7 @@ const CarePlannerPage = () => {
   if (loading) {
     return (
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
             <SkeletonCard key={i} />
           ))}
@@ -342,7 +342,7 @@ const CarePlannerPage = () => {
 
       {/* Stats Row + Completion Progress */}
       <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {statCards.map((item) => (
             <StatCard
               key={item.label}
@@ -369,7 +369,7 @@ const CarePlannerPage = () => {
         <h2 className="mb-3 font-display text-xl font-bold text-ink-900">
           Pet Wellness &amp; Quick Routine Templates
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {pets.map((pet) => (
             <Card key={pet._id} padding="p-4">
               <div className="flex items-center justify-between gap-3">
@@ -422,7 +422,7 @@ const CarePlannerPage = () => {
       </div>
 
       {/* Calendar (left) + Done / Upcoming / Overdue summary (right) */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-5">
           <CareCalendar
             currentMonth={currentMonth}

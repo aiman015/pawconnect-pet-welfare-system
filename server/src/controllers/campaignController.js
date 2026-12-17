@@ -98,11 +98,15 @@ export const getCampaigns = asyncHandler(async (req, res) => {
   const total = sorted.length;
   const campaigns = sorted.slice(skip, skip + limitNum);
 
+  // An "active" campaign whose deadline day is over is not counted as active.
+  const summaryToday = new Date();
+  summaryToday.setHours(0, 0, 0, 0);
   const summary = allMatches.reduce(
     (acc, item) => {
       acc.totalRaised += item.collectedAmount || 0;
       acc.totalDonors += item.donorCount || 0;
-      if (item.status === 'active') acc.activeCount += 1;
+      const pastDeadline = item.deadline && new Date(item.deadline) < summaryToday;
+      if (item.status === 'active' && !pastDeadline) acc.activeCount += 1;
       if (item.status === 'completed') acc.completedCount += 1;
       return acc;
     },
@@ -424,9 +428,16 @@ export const donateToCampaign = asyncHandler(async (req, res) => {
         }))
     : [];
 
-  // Atomic increment only while campaign is active
+  // Atomic increment only while the campaign is active and its deadline
+  // (the whole deadline day counts) has not passed.
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
   let updatedCampaign = await Campaign.findOneAndUpdate(
-    { _id: id, status: 'active' },
+    {
+      _id: id,
+      status: 'active',
+      $or: [{ deadline: null }, { deadline: { $exists: false } }, { deadline: { $gte: todayStart } }],
+    },
     {
       $inc: {
         collectedAmount: parsedAmount,
@@ -440,6 +451,12 @@ export const donateToCampaign = asyncHandler(async (req, res) => {
     const existing = await Campaign.findById(id);
     if (!existing) {
       throw new ApiError(404, 'Campaign not found');
+    }
+    if (existing.status === 'active' && existing.deadline && existing.deadline < todayStart) {
+      throw new ApiError(
+        400,
+        'This campaign has passed its deadline and is no longer accepting donations.'
+      );
     }
     throw new ApiError(
       400,

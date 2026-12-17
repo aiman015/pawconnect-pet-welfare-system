@@ -238,6 +238,7 @@ const AdoptionDetailPage = () => {
         </Link>
         <ReportContentButton
           targetType="adoption"
+            ownerId={pet.postedBy}
           targetId={pet._id}
           targetTitle={pet.name}
         />

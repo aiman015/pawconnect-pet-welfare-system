@@ -430,8 +430,8 @@ const HomePage = () => {
             {PARTNER_CLINICS.map((clinic, i) => (
               <motion.li
                 key={clinic.name}
-                initial={reduceMotion ? false : { opacity: 0, x: 40 }}
-                whileInView={{ opacity: 1, x: 0 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.5 }}
                 transition={{ duration: 0.45, delay: i * 0.12 }}
               >

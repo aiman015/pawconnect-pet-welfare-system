@@ -70,7 +70,7 @@ export const ROLE_SIDEBAR_ITEMS = {
     { to: '/donate', label: 'Active Campaigns', icon: HeartHandshake },
     { to: '/donations/history', label: 'Donation History', icon: Award },
     { to: '/rescue', label: 'Treatment Cases', icon: MapPin },
-    { to: '/adoption', label: 'Sponsored Pets', icon: Heart },
+    { to: '/donate?category=monthly-sponsorship', label: 'Sponsored Pets', icon: Heart },
   ],
   admin: [
     { to: '/dashboard/admin', label: 'Admin Analytics', icon: LayoutDashboard, end: true },

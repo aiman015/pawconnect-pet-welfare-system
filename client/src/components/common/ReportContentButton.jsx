@@ -21,13 +21,16 @@ const ReportContentButton = ({
   targetId,
   targetTitle = '',
   className = '',
+  ownerId = null, // the author of the item: nobody reports their own post
 }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('misleading');
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [detailsError, setDetailsError] = useState('');
+  const ownerKey = ownerId && typeof ownerId === 'object' ? ownerId._id : ownerId;
+  const isOwnItem = Boolean(user?._id && ownerKey && String(ownerKey) === String(user._id));
 
   const handleOpen = () => {
     if (!isAuthenticated) {
@@ -66,6 +69,8 @@ const ReportContentButton = ({
     }
   };
 
+  if (isOwnItem) return null;
+
   return (
     <>
       <Button
@@ -74,8 +79,8 @@ const ReportContentButton = ({
         size="sm"
         onClick={handleOpen}
         className={`text-ink-700 hover:text-danger ${className}`}
+        leftIcon={<Flag className="h-3.5 w-3.5" />}
       >
-        <Flag className="h-3.5 w-3.5" />
         Report Content
       </Button>
 

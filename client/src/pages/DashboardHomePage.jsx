@@ -31,6 +31,14 @@ import {
 } from '../components/dashboard/RescuerDeskPanels';
 import { VetClinicsPanel, VetSchedulePanel } from '../components/dashboard/VetDeskPanels';
 import {
+  ShelterCampaignsPanel,
+  ShelterPetsPanel,
+  ShelterRequestsPanel,
+  ShelterVolunteerPanel,
+} from '../components/dashboard/ShelterDeskPanels';
+import { DonorCampaignsPanel, DonorReceiptsPanel } from '../components/dashboard/DonorDeskPanels';
+import DonateModal from '../components/donate/DonateModal';
+import {
   Badge,
   Button,
   Card,
@@ -38,7 +46,6 @@ import {
   CardHeader,
   EmptyState,
   ErrorState,
-  ProgressBar,
   SkeletonCard,
   StatCard,
 } from '../components/ui';
@@ -47,7 +54,7 @@ import { ROLE_DASHBOARD_VIEWS } from '../data/roleDashboardConfig';
 import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../hooks/useAuth';
 import usePolling from '../hooks/usePolling';
-import { displayFirstName, formatCurrency, formatDate } from '../utils/formatters';
+import { displayFirstName, formatCurrency, formatDate, isCampaignPastDeadline } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { getFriendlyErrorMessage } from '../utils/validators';
 import AdminDashboardPage from './AdminDashboardPage';
@@ -77,7 +84,8 @@ const parseNumericForStatCard = (rawVal) => {
   const hasPercent = s.endsWith('%');
   const hasHours = s.endsWith('h');
   const hasRs = s.startsWith('Rs.');
-  const num = Number(s.replace(/[^0-9.-]/g, ''));
+  // Drop the "Rs." first: its dot used to turn "Rs. 33,000" into ".33000" (= 0.33 → "Rs. 0").
+  const num = Number(s.replace(/^Rs\.\s*/i, '').replace(/[^0-9.-]/g, ''));
   if (!Number.isFinite(num)) return { value: s, prefix: '', suffix: '' };
   return {
     value: num,
@@ -271,27 +279,36 @@ const DashboardHomePage = () => {
   }, [isAdopter]);
   usePolling(refreshAdopterSilently, 30000, isAdopter);
 
-  const fetchShelterDashboard = useCallback(async () => {
+  const fetchShelterDashboard = useCallback(async ({ silent = false } = {}) => {
     if (!isShelter) return;
-    setShelterLoading(true);
-    setShelterError('');
+    if (!silent) {
+      setShelterLoading(true);
+      setShelterError('');
+    }
     try {
       const [petsRes, reqRes, campRes, oppRes] = await Promise.all([
         api.get('/adoptions', { params: { postedByMe: 'true', status: 'all' } }),
         api.get('/adoptions/requests/received'),
         api.get('/campaigns', { params: { createdBy: user?._id, limit: 10 } }),
-        api.get('/volunteers/opportunities', { params: { mine: 'true', limit: 6 } }),
+        api.get('/volunteers/opportunities', { params: { mine: 'true', limit: 30 } }),
       ]);
       setShelterPets(petsRes.data?.data?.pets || []);
       setReceivedRequests(reqRes.data?.data?.requests || []);
       setShelterCampaigns(campRes.data?.data?.campaigns || []);
       setShelterOpportunities(oppRes.data?.data?.opportunities || []);
     } catch (error) {
-      setShelterError(getFriendlyErrorMessage(error));
+      if (!silent) setShelterError(getFriendlyErrorMessage(error));
     } finally {
-      setShelterLoading(false);
+      if (!silent) setShelterLoading(false);
     }
   }, [isShelter, user?._id]);
+  // New applications show up on their own (every 30 s and when you come back to the tab).
+  const refreshShelterSilently = useCallback(
+    () => fetchShelterDashboard({ silent: true }),
+    [fetchShelterDashboard]
+  );
+  usePolling(refreshShelterSilently, 30000, isShelter);
+  const [shelterBusyId, setShelterBusyId] = useState('');
 
   const fetchVetDashboard = useCallback(async ({ silent = false } = {}) => {
     if (!isVet) return;
@@ -321,24 +338,27 @@ const DashboardHomePage = () => {
   usePolling(refreshVetSilently, 30000, isVet);
   const [vetBusyId, setVetBusyId] = useState('');
 
-  const fetchDonorDashboard = useCallback(async () => {
+  const fetchDonorDashboard = useCallback(async ({ silent = false } = {}) => {
     if (!isDonor) return;
-    setDonorLoading(true);
-    setDonorError('');
+    if (!silent) {
+      setDonorLoading(true);
+      setDonorError('');
+    }
     try {
       const [histRes, campRes] = await Promise.all([
         api.get('/donations/mine'),
-        api.get('/campaigns', { params: { status: 'active', limit: 6 } }),
+        api.get('/campaigns', { params: { status: 'active', limit: 20 } }),
       ]);
       setMyDonations(histRes.data?.data?.donations || []);
       setDonorSummary(histRes.data?.data?.summary || {});
       setActiveCampaigns(campRes.data?.data?.campaigns || []);
     } catch (error) {
-      setDonorError(getFriendlyErrorMessage(error));
+      if (!silent) setDonorError(getFriendlyErrorMessage(error));
     } finally {
-      setDonorLoading(false);
+      if (!silent) setDonorLoading(false);
     }
   }, [isDonor]);
+  const [donateTarget, setDonateTarget] = useState(null);
 
   const fetchVolunteerDashboard = useCallback(async () => {
     if (!isVolunteer) return;
@@ -437,15 +457,24 @@ const DashboardHomePage = () => {
   };
 
   const handleReviewAdoptionRequest = async (reqId, status) => {
+    setShelterBusyId(reqId);
     try {
       await api.patch(`/adoptions/requests/${reqId}/status`, { status });
-      toast.success(`Request marked as ${status}.`);
-      await fetchShelterDashboard();
+      toast.success(
+        status === 'approved'
+          ? 'Request approved. The applicant has been told.'
+          : status === 'rejected'
+          ? 'Request declined. The applicant has been told.'
+          : `Request marked as ${status}.`
+      );
+      await fetchShelterDashboard({ silent: true });
       await fetchAdopterDashboard();
       await fetchOwnerDashboard();
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
+    } finally {
+      setShelterBusyId('');
     }
   };
 
@@ -528,13 +557,18 @@ const DashboardHomePage = () => {
     if (isShelter && !shelterLoading) {
       const availCount = shelterPets.filter((p) => p.status === 'available').length;
       const pendingReqs = receivedRequests.filter((r) => r.status === 'pending').length;
-      const activeCamps = shelterCampaigns.filter((c) => c.status === 'active').length;
-      const raisedTotal = shelterCampaigns.reduce((s, c) => s + (c.collectedAmount || 0), 0);
+      const activeCamps = shelterCampaigns.filter((c) => c.status === 'active' && !isCampaignPastDeadline(c)).length;
+      const raisedTotal = shelterCampaigns.reduce((s, c) => s + (Number(c.collectedAmount) || 0), 0);
+      const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+      const upcomingShifts = shelterOpportunities.filter(
+        (o) => new Date(o.date) >= todayStart && o.status !== 'cancelled'
+      );
+      const signups = upcomingShifts.reduce((n, o) => n + (o.volunteers || []).length, 0);
       return [
-        { ...view.stats[0], value: availCount, note: `${shelterPets.length} total listings` },
-        { ...view.stats[1], value: pendingReqs, note: 'Requests to review' },
-        { ...view.stats[2], value: activeCamps, note: `${shelterCampaigns.length} total campaigns` },
-        { ...view.stats[3], value: formatCurrency(raisedTotal), note: 'Raised across campaigns' },
+        { label: 'Adoptable Pets', value: availCount, note: `${shelterPets.length} listings in total`, image: IMAGES.DOG_CAT_FRIENDS },
+        { label: 'Requests to Review', value: pendingReqs, note: `${receivedRequests.length} applications in total`, image: IMAGES.ADOPTION },
+        { label: 'Active Campaigns', value: activeCamps, note: `${formatCurrency(raisedTotal)} raised`, image: IMAGES.DONATION },
+        { label: 'Upcoming Shifts', value: upcomingShifts.length, note: `${signups} volunteer${signups === 1 ? '' : 's'} signed up`, image: IMAGES.VOLUNTEER_GROUP },
       ];
     }
 
@@ -571,11 +605,17 @@ const DashboardHomePage = () => {
     }
 
     if (isDonor && !donorLoading) {
+      const openCamps = activeCampaigns.filter((c) => c.status === 'active' && !isCampaignPastDeadline(c));
+      const endingSoon = openCamps.filter((c) => {
+        if (!c.deadline) return false;
+        const days = (new Date(c.deadline) - new Date()) / 86400000;
+        return days <= 7;
+      }).length;
       return [
-        { ...view.stats[0], value: donorSummary.campaignsSupported || 0, note: 'Causes supported' },
-        { ...view.stats[1], value: formatCurrency(donorSummary.totalContributed || 0), note: 'Simulated contributions' },
-        { ...view.stats[2], value: donorSummary.donationCount || 0, note: `${donorSummary.monthlyCount || 0} monthly` },
-        { ...view.stats[3], value: activeCampaigns.length, note: 'Open campaigns' },
+        { label: 'Total Given', value: formatCurrency(donorSummary.totalContributed || 0), note: 'Simulated contributions', image: IMAGES.DONATION },
+        { label: 'Campaigns Backed', value: donorSummary.campaignsSupported || 0, note: `${donorSummary.donationCount || 0} gifts in total`, image: IMAGES.DOG_RECOVERING },
+        { label: 'Monthly Pledges', value: donorSummary.monthlyCount || 0, note: 'Repeating every month', image: IMAGES.KITTENS_MAMA },
+        { label: 'Open Campaigns', value: openCamps.length, note: endingSoon ? `${endingSoon} ending this week` : 'Still accepting gifts', image: IMAGES.SHELTER_VOLUNTEER },
       ];
     }
 
@@ -631,12 +671,12 @@ const DashboardHomePage = () => {
       },
     ];
   }, [
-    isOwner, isRescuer, isAdopter, isShelter, isDonor, isVolunteer, isVet,
+    isOwner, isRescuer, isAdopter, isShelter, isDonor, isVolunteer, isVet, shelterOpportunities, activeCampaigns,
     ownerStats, ownerPets.length, allRescues, myAssignedRescues.length, rescuerLoading,
     recommendedPets, myRequests.length, adopterLoading,
     shelterPets, receivedRequests, shelterCampaigns, shelterLoading,
     vetClinics, vetAppointments, vetLoading,
-    donorSummary, activeCampaigns.length, donorLoading,
+    donorSummary, donorLoading,
     volunteerHistory, openOpportunities.length, volunteerLoading, view.stats, rescueCounts, user?.city,
   ]);
 
@@ -657,7 +697,7 @@ const DashboardHomePage = () => {
         imagePos="50% 50%"
         banner
         badge={view.badge}
-        title={`${getTimeGreeting()}, ${displayFirstName(user?.name)}`}
+        title={`${getTimeGreeting()}, ${isShelter ? user?.name || 'there' : displayFirstName(user?.name)}`}
         subtitle={
           isAdopter && recommendedPets.some((p) => typeof p.compatibilityScore === 'number')
             ? 'Your compatibility scores are ready. Browse your best matches below or update your preferences anytime.'
@@ -682,8 +722,12 @@ const DashboardHomePage = () => {
       />
 
       {/* Top Bento KPI Row with Animated Sparklines */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {isRescuer || isVet ? computedStats.map((stat, i) => (
+      <div
+        className={`grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4 ${
+          isRescuer || isVet || isShelter || isDonor ? 'grid-cols-2' : ''
+        }`}
+      >
+        {isRescuer || isVet || isShelter || isDonor ? computedStats.map((stat, i) => (
           <RescueStatTile key={stat.label} stat={stat} index={i} />
         )) : computedStats.map((stat) => {
           const parsed = parseNumericForStatCard(stat.value);
@@ -705,14 +749,14 @@ const DashboardHomePage = () => {
       {/* Role-Specific Bento Workspaces */}
       {isOwner && (
         ownerLoading ? (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <SkeletonCard className="lg:col-span-7" />
             <SkeletonCard className="lg:col-span-5" />
           </div>
         ) : ownerError ? (
           <ErrorState message={ownerError} onRetry={fetchOwnerDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left Bento Span 7: Today's Tasks & Pet Profiles */}
             <div className="min-w-0 space-y-6 lg:col-span-7 flex flex-col">
               <Card className="flex-1">
@@ -885,7 +929,7 @@ const DashboardHomePage = () => {
                     onAction={() => navigate('/pets')}
                   />
                 ) : (
-                  <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                     {ownerPets.map((pet) => (
                       <Link
                         key={pet._id}
@@ -921,11 +965,11 @@ const DashboardHomePage = () => {
 
       {isRescuer && (
         rescuerLoading && allRescues.length === 0 ? (
-          <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : rescuerError ? (
           <ErrorState message={rescuerError} onRetry={fetchRescuerDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <HelpingCasesPanel
               cases={myAssignedRescues}
               busyId={busyCaseId}
@@ -943,7 +987,7 @@ const DashboardHomePage = () => {
       )}
 
       {isOwner && !ownerLoading && !ownerError && (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <ReceivedApplicationsPanel
             className="lg:col-span-12"
             requests={ownerReceivedRequests}
@@ -961,11 +1005,11 @@ const DashboardHomePage = () => {
 
       {isAdopter && (
         adopterLoading ? (
-          <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : adopterError ? (
           <ErrorState message={adopterError} onRetry={fetchAdopterDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <Card className="lg:col-span-7">
               <CardHeader>
                 <div>
@@ -976,7 +1020,7 @@ const DashboardHomePage = () => {
                   Preferences
                 </Button>
               </CardHeader>
-              <CardBody className="grid gap-3.5 sm:grid-cols-2">
+              <CardBody className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {!recommendedPets.some((p) => typeof p.compatibilityScore === 'number') && (
                   <div className="rounded-2xl border border-dashed border-line bg-surface-2/40 p-4 text-center sm:col-span-2">
                     <p className="text-xs text-ink-700">
@@ -1076,80 +1120,33 @@ const DashboardHomePage = () => {
 
       {isShelter && (
         shelterLoading ? (
-          <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : shelterError ? (
           <ErrorState message={shelterError} onRetry={fetchShelterDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <ReceivedApplicationsPanel
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <ShelterRequestsPanel
               className="lg:col-span-7"
               requests={receivedRequests}
+              busyId={shelterBusyId}
               onReview={handleReviewAdoptionRequest}
               onPost={() => setPostAdoptOpen(true)}
             />
+            <ShelterCampaignsPanel className="lg:col-span-5" campaigns={shelterCampaigns} />
+            <ShelterPetsPanel
+              className="lg:col-span-12"
+              pets={shelterPets}
+              requests={receivedRequests}
+              onPost={() => setPostAdoptOpen(true)}
+            />
+            <ShelterVolunteerPanel className="lg:col-span-12" opportunities={shelterOpportunities} />
 
-            <Card className="lg:col-span-5">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Shelter Campaigns</h2>
-                <Link to="/donate"><Button size="xs" variant="ghost">Manage</Button></Link>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {shelterCampaigns.slice(0, 4).map((camp) => (
-                  <Link key={camp._id} to={`/donate/${camp._id}`} className="block rounded-xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-bold text-ink-900">{camp.title}</span>
-                      <Badge variant={camp.status === 'completed' ? 'success' : 'brand'} size="sm">
-                        {camp.status}
-                      </Badge>
-                    </div>
-                    <ProgressBar value={camp.collectedAmount} max={camp.targetAmount} size="sm" className="mt-2.5" />
-                  </Link>
-                ))}
-              </CardBody>
-            </Card>
-
-            {/* FR-DASH-08: the shelter's own volunteer opportunities */}
-            <Card className="lg:col-span-12">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">My Volunteer Opportunities</h2>
-                <Link to="/volunteer"><Button size="xs" variant="outline">Manage</Button></Link>
-              </CardHeader>
-              <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {shelterOpportunities.length === 0 ? (
-                  <p className="text-xs text-ink-500 sm:col-span-2 lg:col-span-3">
-                    You haven&apos;t posted any volunteer opportunities yet.
-                  </p>
-                ) : (
-                  shelterOpportunities.map((opp) => (
-                    <Link
-                      key={opp._id}
-                      to="/volunteer"
-                      className="block rounded-xl border border-line bg-surface-2/40 p-3.5 transition hover:border-brand-300"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-bold text-ink-900">{opp.title}</span>
-                        <Badge variant={opp.status === 'open' ? 'success' : 'subtle'} size="sm" className="capitalize">
-                          {opp.status}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-ink-500">
-                        {formatDate(opp.date)} · {opp.location?.city || '—'}
-                      </p>
-                      <p className="mt-1 text-xs font-bold text-ink-700">
-                        {(opp.volunteers || []).length} / {opp.requiredVolunteers || 0} volunteers signed up
-                      </p>
-                    </Link>
-                  ))
-                )}
-              </CardBody>
-            </Card>
-
-            <ReportsAboutMyContentCard className="lg:col-span-12" onChanged={fetchShelterDashboard} />
+            <ReportsAboutMyContentCard className="lg:col-span-12" onChanged={() => fetchShelterDashboard({ silent: true })} />
 
             <AdoptablePetFormModal
               isOpen={postAdoptOpen}
               onClose={() => setPostAdoptOpen(false)}
-              onCreated={() => fetchShelterDashboard()}
+              onCreated={() => fetchShelterDashboard({ silent: true })}
             />
           </div>
         )
@@ -1157,11 +1154,11 @@ const DashboardHomePage = () => {
 
       {isVet && (
         vetLoading && vetClinics.length === 0 && vetAppointments.length === 0 ? (
-          <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : vetError ? (
           <ErrorState message={vetError} onRetry={fetchVetDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <VetSchedulePanel
               appointments={vetAppointments}
               busyId={vetBusyId}
@@ -1174,66 +1171,39 @@ const DashboardHomePage = () => {
 
       {isDonor && (
         donorLoading ? (
-          <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : donorError ? (
           <ErrorState message={donorError} onRetry={fetchDonorDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Active Urgent Campaigns</h2>
-                <Link to="/donate"><Button size="xs" variant="outline">View All</Button></Link>
-              </CardHeader>
-              <CardBody className="space-y-3">
-                {activeCampaigns.slice(0, 4).map((camp) => (
-                  <Link key={camp._id} to={`/donate/${camp._id}`} className="block rounded-2xl border border-line bg-surface-2/40 p-4 transition hover:border-brand-300">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-base font-bold text-ink-900">{camp.title}</span>
-                      <Badge variant="brand" size="sm">{camp.category}</Badge>
-                    </div>
-                    <ProgressBar
-                      value={camp.collectedAmount}
-                      max={camp.targetAmount}
-                      label={`${formatCurrency(camp.collectedAmount)} of ${formatCurrency(camp.targetAmount)}`}
-                      className="mt-3"
-                    />
-                  </Link>
-                ))}
-              </CardBody>
-            </Card>
-
-            <Card className="lg:col-span-5">
-              <CardHeader>
-                <h2 className="font-display text-xl font-bold">Recent Receipts</h2>
-                <Link to="/donations/history"><Button size="xs" variant="ghost">History</Button></Link>
-              </CardHeader>
-              <CardBody className="space-y-2.5">
-                {myDonations.length === 0 ? (
-                  <EmptyState illustration="campaigns" title="No donations yet" description="Support your first medical rescue or supplies drive." actionLabel="Explore Campaigns" onAction={() => navigate('/donate')} />
-                ) : (
-                  myDonations.slice(0, 5).map((d) => (
-                    <div key={d._id} className="flex items-center justify-between rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5">
-                      <div>
-                        <p className="text-xs font-extrabold text-ink-900">{d.campaign?.title || 'Campaign'}</p>
-                        <p className="text-[11px] text-ink-500">{d.receiptNumber} · {formatDate(d.createdAt)}</p>
-                      </div>
-                      <Badge variant="success" size="sm">{formatCurrency(d.amount)}</Badge>
-                    </div>
-                  ))
-                )}
-              </CardBody>
-            </Card>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <DonorCampaignsPanel
+              className="lg:col-span-7"
+              campaigns={activeCampaigns}
+              myDonations={myDonations}
+              onDonate={setDonateTarget}
+            />
+            <DonorReceiptsPanel className="lg:col-span-5" donations={myDonations} summary={donorSummary} />
+            <DonateModal
+              isOpen={Boolean(donateTarget)}
+              onClose={() => setDonateTarget(null)}
+              campaign={donateTarget}
+              onSuccess={() => {
+                setDonateTarget(null);
+                fetchDonorDashboard({ silent: true });
+                refreshNotifications();
+              }}
+            />
           </div>
         )
       )}
 
       {isVolunteer && (
         volunteerLoading ? (
-          <div className="grid gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
         ) : volunteerError ? (
           <ErrorState message={volunteerError} onRetry={fetchVolunteerDashboard} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <VolunteerShiftsPanel
               opportunities={openOpportunities}
               mySignups={volunteerHistory.upcomingSignups}
