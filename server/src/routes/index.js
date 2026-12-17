@@ -1,0 +1,42 @@
+import { Router } from 'express';
+import healthRoutes from './healthRoutes.js';
+import authRoutes from './authRoutes.js';
+import petRoutes from './petRoutes.js';
+import guideRoutes from './guideRoutes.js';
+import taskRoutes from './taskRoutes.js';
+import notificationRoutes from './notificationRoutes.js';
+import clinicRoutes from './clinicRoutes.js';
+import appointmentRoutes from './appointmentRoutes.js';
+import emergencyRoutes from './emergencyRoutes.js';
+import rescueRoutes from './rescueRoutes.js';
+import lostFoundRoutes from './lostFoundRoutes.js';
+import adoptionRoutes from './adoptionRoutes.js';
+import campaignRoutes from './campaignRoutes.js';
+import donationRoutes from './donationRoutes.js';
+import volunteerRoutes from './volunteerRoutes.js';
+import statsRoutes from './statsRoutes.js';
+import flagRoutes from './flagRoutes.js';
+import adminRoutes from './adminRoutes.js';
+
+const router = Router();
+
+router.use('/health', healthRoutes);
+router.use('/auth', authRoutes);
+router.use('/pets', petRoutes);
+router.use('/guides', guideRoutes);
+router.use('/tasks', taskRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/clinics', clinicRoutes);
+router.use('/appointments', appointmentRoutes);
+router.use('/emergency', emergencyRoutes);
+router.use('/rescues', rescueRoutes);
+router.use('/lostfound', lostFoundRoutes);
+router.use('/adoptions', adoptionRoutes);
+router.use('/campaigns', campaignRoutes);
+router.use('/donations', donationRoutes);
+router.use('/volunteers', volunteerRoutes);
+router.use('/stats', statsRoutes);
+router.use('/flags', flagRoutes);
+router.use('/admin', adminRoutes);
+
+export default router;

@@ -1,0 +1,548 @@
+@baseUrl = http://localhost:5000/api/v1
+
+### Health & Public Stats
+GET {{baseUrl}}/health
+
+###
+GET {{baseUrl}}/stats/public
+
+### =====================================================
+### 1. AUTHENTICATION (Cookie-based JWT)
+### =====================================================
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Demo Pet Owner",
+  "email": "newowner@example.com",
+  "password": "Password@123",
+  "role": "owner",
+  "city": "Islamabad"
+}
+
+### Login (sets httpOnly cookie `pawconnect_token`)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "owner@pawconnect.com",
+  "password": "Owner@123"
+}
+
+### Get Current Authenticated User
+GET {{baseUrl}}/auth/me
+
+### Update Profile
+PUT {{baseUrl}}/auth/profile
+Content-Type: application/json
+
+{
+  "name": "Aiman Farooq",
+  "city": "Islamabad",
+  "area": "E-8 / Naval Complex",
+  "phone": "+92 300 1112233"
+}
+
+### Change Password
+PUT {{baseUrl}}/auth/change-password
+Content-Type: application/json
+
+{
+  "currentPassword": "Owner@123",
+  "newPassword": "Owner@123"
+}
+
+### Forgot / Reset Password (Simulated)
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "owner@pawconnect.com"
+}
+
+###
+POST {{baseUrl}}/auth/reset-password/REPLACE_RESET_TOKEN
+Content-Type: application/json
+
+{
+  "password": "NewPassword@123"
+}
+
+### Logout (Clears httpOnly cookie)
+POST {{baseUrl}}/auth/logout
+
+### =====================================================
+### 2. PET PROFILES & DIGITAL ID CARDS
+### =====================================================
+GET {{baseUrl}}/pets
+
+###
+POST {{baseUrl}}/pets
+Content-Type: application/json
+
+{
+  "name": "Biscuit",
+  "species": "dog",
+  "breed": "Labrador",
+  "gender": "male",
+  "vaccinationStatus": "up_to_date",
+  "color": "Cream"
+}
+
+###
+@petId = REPLACE_PET_ID
+GET {{baseUrl}}/pets/{{petId}}
+
+###
+PUT {{baseUrl}}/pets/{{petId}}
+Content-Type: application/json
+
+{
+  "specialCare": "30-minute evening walk"
+}
+
+###
+DELETE {{baseUrl}}/pets/{{petId}}
+
+### =====================================================
+### 3. CARE TASKS, CALENDAR & SPECIES GUIDES
+### =====================================================
+GET {{baseUrl}}/guides
+
+###
+GET {{baseUrl}}/guides/dog
+
+###
+GET {{baseUrl}}/tasks
+
+###
+GET {{baseUrl}}/tasks/stats
+
+###
+GET {{baseUrl}}/tasks/calendar?month=2026-12
+
+###
+POST {{baseUrl}}/tasks
+Content-Type: application/json
+
+{
+  "pet": "{{petId}}",
+  "title": "Evening Hydration Check",
+  "category": "feeding",
+  "frequency": "daily",
+  "dueDate": "2026-12-20T00:00:00.000Z",
+  "time": "18:00"
+}
+
+###
+POST {{baseUrl}}/tasks/default-routine/{{petId}}
+
+###
+@taskId = REPLACE_TASK_ID
+PUT {{baseUrl}}/tasks/{{taskId}}
+Content-Type: application/json
+
+{
+  "notes": "Updated water bowl"
+}
+
+###
+PATCH {{baseUrl}}/tasks/{{taskId}}/complete
+
+###
+DELETE {{baseUrl}}/tasks/{{taskId}}
+
+### Notifications
+GET {{baseUrl}}/notifications
+
+###
+PATCH {{baseUrl}}/notifications/read-all
+
+###
+@notificationId = REPLACE_NOTIFICATION_ID
+PATCH {{baseUrl}}/notifications/{{notificationId}}/read
+
+### =====================================================
+### 4. VET FINDER, APPOINTMENTS & EMERGENCY
+### =====================================================
+GET {{baseUrl}}/clinics?city=Islamabad
+
+###
+GET {{baseUrl}}/clinics/my
+
+###
+@clinicId = REPLACE_CLINIC_ID
+GET {{baseUrl}}/clinics/{{clinicId}}
+
+###
+POST {{baseUrl}}/clinics
+Content-Type: application/json
+
+{
+  "name": "City Paws Veterinary Hospital",
+  "address": "Street 4, F-7 Markaz",
+  "city": "Islamabad",
+  "phone": "+92 51 8889900",
+  "location": {
+    "type": "Point",
+    "coordinates": [73.0551, 33.7215]
+  },
+  "isEmergency": true
+}
+
+###
+PUT {{baseUrl}}/clinics/{{clinicId}}
+Content-Type: application/json
+
+{
+  "phone": "+92 51 8889901"
+}
+
+###
+POST {{baseUrl}}/clinics/{{clinicId}}/reviews
+Content-Type: application/json
+
+{
+  "rating": 5,
+  "comment": "Prompt triage and caring veterinarians."
+}
+
+### Available Time Slots
+GET {{baseUrl}}/appointments/slots?clinicId={{clinicId}}&date=2026-12-15
+
+###
+POST {{baseUrl}}/appointments
+Content-Type: application/json
+
+{
+  "clinic": "{{clinicId}}",
+  "date": "2026-12-15",
+  "time": "10:00",
+  "reason": "Annual booster vaccination"
+}
+
+###
+GET {{baseUrl}}/appointments/my
+
+###
+GET {{baseUrl}}/appointments/clinic
+
+###
+@appointmentId = REPLACE_APPOINTMENT_ID
+PATCH {{baseUrl}}/appointments/{{appointmentId}}/status
+Content-Type: application/json
+
+{
+  "status": "confirmed",
+  "vetResponseNote": "Confirmed for 10:00 AM"
+}
+
+### Emergency Contacts
+GET {{baseUrl}}/emergency/contacts?city=Islamabad
+
+###
+POST {{baseUrl}}/emergency/contacts
+Content-Type: application/json
+
+{
+  "name": "24/7 Pet Trauma Helpline",
+  "phone": "1122-PAWS",
+  "city": "Islamabad",
+  "category": "emergency-vet"
+}
+
+### =====================================================
+### 5. STRAY & RESCUE REPORTING
+### =====================================================
+GET {{baseUrl}}/rescues
+
+###
+POST {{baseUrl}}/rescues
+Content-Type: application/json
+
+{
+  "animalType": "dog",
+  "estimatedAge": "1 year",
+  "gender": "unknown",
+  "condition": "injured",
+  "urgency": "high",
+  "description": "Limping stray puppy near park gate.",
+  "location": {
+    "address": "F-9 Park Gate 1",
+    "city": "Islamabad",
+    "lat": 33.6996,
+    "lng": 73.0218
+  }
+}
+
+###
+@rescueId = REPLACE_RESCUE_ID
+GET {{baseUrl}}/rescues/{{rescueId}}
+
+###
+PUT {{baseUrl}}/rescues/{{rescueId}}
+Content-Type: application/json
+
+{
+  "description": "Updated location near parking lot B"
+}
+
+###
+PATCH {{baseUrl}}/rescues/{{rescueId}}/assign
+
+###
+PATCH {{baseUrl}}/rescues/{{rescueId}}/status
+Content-Type: application/json
+
+{
+  "status": "rescuer-assigned",
+  "note": "On the way with carrier"
+}
+
+###
+POST {{baseUrl}}/rescues/{{rescueId}}/updates
+Content-Type: application/json
+
+{
+  "text": "Safely secured and hydrated."
+}
+
+###
+DELETE {{baseUrl}}/rescues/{{rescueId}}
+
+### =====================================================
+### 6. LOST & FOUND PETS
+### =====================================================
+GET {{baseUrl}}/lostfound?type=lost
+
+###
+POST {{baseUrl}}/lostfound
+Content-Type: application/json
+
+{
+  "type": "lost",
+  "petName": "Coco",
+  "species": "cat",
+  "breed": "Siamese",
+  "color": "Cream and Brown",
+  "size": "small",
+  "gender": "female",
+  "description": "Wearing a red bell collar",
+  "lastSeenOrFoundLocation": {
+    "address": "F-10 Park",
+    "city": "Islamabad",
+    "area": "F-10",
+    "coordinates": [73.012, 33.693]
+  }
+}
+
+###
+@lostFoundId = REPLACE_LOST_FOUND_ID
+GET {{baseUrl}}/lostfound/{{lostFoundId}}
+
+###
+GET {{baseUrl}}/lostfound/{{lostFoundId}}/matches
+
+###
+PUT {{baseUrl}}/lostfound/{{lostFoundId}}
+Content-Type: application/json
+
+{
+  "specialMarks": "Blue eyes and notch on left ear"
+}
+
+###
+PATCH {{baseUrl}}/lostfound/{{lostFoundId}}/status
+Content-Type: application/json
+
+{
+  "status": "reunited"
+}
+
+###
+DELETE {{baseUrl}}/lostfound/{{lostFoundId}}
+
+### =====================================================
+### 7. ADOPTION & FOSTER
+### =====================================================
+GET {{baseUrl}}/adoptions
+
+###
+GET {{baseUrl}}/adoptions/recommended
+
+###
+PUT {{baseUrl}}/adoptions/preferences
+Content-Type: application/json
+
+{
+  "preferredSpecies": "cat",
+  "livingType": "apartment",
+  "hasChildren": false,
+  "hoursAvailablePerDay": 4,
+  "monthlyBudget": 8000
+}
+
+###
+@adoptableId = REPLACE_ADOPTABLE_ID
+GET {{baseUrl}}/adoptions/{{adoptableId}}
+
+###
+POST {{baseUrl}}/adoptions/{{adoptableId}}/request
+Content-Type: application/json
+
+{
+  "type": "adoption",
+  "message": "I have a safe indoor balcony and previous cat experience.",
+  "housingType": "apartment"
+}
+
+###
+GET {{baseUrl}}/adoptions/requests/mine
+
+###
+GET {{baseUrl}}/adoptions/requests/received
+
+###
+@requestId = REPLACE_ADOPTION_REQUEST_ID
+PATCH {{baseUrl}}/adoptions/requests/{{requestId}}/status
+Content-Type: application/json
+
+{
+  "status": "approved",
+  "shelterNote": "Approved for home visit!"
+}
+
+### =====================================================
+### 8. DONATION & SPONSORSHIP (SIMULATED)
+### =====================================================
+GET {{baseUrl}}/campaigns
+
+###
+POST {{baseUrl}}/campaigns
+Content-Type: application/json
+
+{
+  "title": "Winter Blanket Drive",
+  "petName": "Shelter Pack",
+  "story": "Providing warm fleece bedding for 40 shelter rescues.",
+  "treatmentRequired": "40 Heavy Pet Blankets",
+  "category": "supplies",
+  "targetAmount": 25000
+}
+
+###
+@campaignId = REPLACE_CAMPAIGN_ID
+GET {{baseUrl}}/campaigns/{{campaignId}}
+
+###
+GET {{baseUrl}}/campaigns/{{campaignId}}/supporters
+
+###
+POST {{baseUrl}}/campaigns/{{campaignId}}/donate
+Content-Type: application/json
+
+{
+  "amount": 2500,
+  "category": "supplies",
+  "type": "one-time",
+  "isAnonymous": false,
+  "message": "Stay warm!"
+}
+
+###
+GET {{baseUrl}}/donations/mine
+
+### =====================================================
+### 9. VOLUNTEERING
+### =====================================================
+GET {{baseUrl}}/volunteers/profile/me
+
+###
+PUT {{baseUrl}}/volunteers/profile/me
+Content-Type: application/json
+
+{
+  "skills": ["Transport", "Foster Care", "First Aid"],
+  "availability": "weekends",
+  "city": "Islamabad"
+}
+
+###
+GET {{baseUrl}}/volunteers/opportunities
+
+###
+POST {{baseUrl}}/volunteers/opportunities
+Content-Type: application/json
+
+{
+  "title": "Sunday Shelter Feeding Drive",
+  "type": "feeding-drive",
+  "description": "Help prepare and distribute balanced meals for rescued dogs.",
+  "location": {
+    "address": "Bani Gala Road",
+    "city": "Islamabad"
+  },
+  "date": "2026-12-27T09:00:00.000Z",
+  "requiredVolunteers": 6
+}
+
+###
+@oppId = REPLACE_OPPORTUNITY_ID
+POST {{baseUrl}}/volunteers/opportunities/{{oppId}}/signup
+
+###
+POST {{baseUrl}}/volunteers/opportunities/{{oppId}}/withdraw
+
+###
+POST {{baseUrl}}/volunteers/opportunities/{{oppId}}/complete
+
+###
+GET {{baseUrl}}/volunteers/history
+
+### =====================================================
+### 10. MODERATION FLAGS & ADMIN DASHBOARD
+### =====================================================
+POST {{baseUrl}}/flags
+Content-Type: application/json
+
+{
+  "targetType": "rescue",
+  "targetId": "{{rescueId}}",
+  "reason": "duplicate",
+  "details": "Duplicate report for the same dog."
+}
+
+### Admin Only
+GET {{baseUrl}}/admin/stats
+
+###
+GET {{baseUrl}}/admin/users?page=1&limit=20
+
+###
+@userId = REPLACE_USER_ID
+PATCH {{baseUrl}}/admin/users/{{userId}}/status
+
+###
+PATCH {{baseUrl}}/admin/users/{{userId}}/role
+Content-Type: application/json
+
+{
+  "role": "rescuer"
+}
+
+###
+GET {{baseUrl}}/admin/moderation
+
+###
+PATCH {{baseUrl}}/admin/moderation/clinic/{{clinicId}}
+Content-Type: application/json
+
+{
+  "action": "approve",
+  "reason": "Verified veterinary license."
+}
+
+###
+GET {{baseUrl}}/admin/audit-logs
+

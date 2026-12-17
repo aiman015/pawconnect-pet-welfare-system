@@ -1,0 +1,13 @@
+{
+  "name": "pawconnect",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PawConnect - Pet Welfare and Care System (MERN)",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "reseed": "npm --prefix server run seed:destroy && npm --prefix server run seed"
+  },
+  "engines": { "node": ">=18" }
+}
