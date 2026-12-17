@@ -210,6 +210,35 @@ petSchema.pre('save', function syncWellness(next) {
   next();
 });
 
+// "Up to date" is only shown when the vaccine records say so.
+// With records: overdue / due soon / up to date from the next due dates.
+// Without records: a claimed "up to date" or "due soon" becomes "unknown".
+export const deriveVaccinationStatus = (status, vaccinations) => {
+  if (status === 'not_applicable') return status;
+  const list = Array.isArray(vaccinations) ? vaccinations : [];
+  if (list.length > 0) {
+    const now = Date.now();
+    const soon = now + 30 * 24 * 60 * 60 * 1000;
+    const dues = list.map((v) => (v && v.nextDueDate ? new Date(v.nextDueDate).getTime() : null)).filter((d) => d !== null && !Number.isNaN(d));
+    if (dues.some((d) => d < now)) return 'overdue';
+    if (dues.some((d) => d <= soon)) return 'due_soon';
+    return 'up_to_date';
+  }
+  if (status === 'up_to_date' || status === 'due_soon') return 'unknown';
+  return status || 'unknown';
+};
+
+petSchema.pre('save', function setVaccinationStatus(next) {
+  this.vaccinationStatus = deriveVaccinationStatus(this.vaccinationStatus, this.vaccinations);
+  next();
+});
+
+petSchema.post('init', function showRealVaccinationStatus(doc) {
+  if (doc.isSelected('vaccinations') && doc.isSelected('vaccinationStatus')) {
+    doc.vaccinationStatus = deriveVaccinationStatus(doc.vaccinationStatus, doc.vaccinations);
+  }
+});
+
 const Pet = mongoose.model('Pet', petSchema);
 
 export default Pet;

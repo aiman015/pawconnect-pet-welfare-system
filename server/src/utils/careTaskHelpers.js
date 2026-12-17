@@ -42,6 +42,15 @@ export const computeNextDueDate = (currentDueDate, frequency) => {
  */
 export const syncOverdueTasksForOwner = async (ownerId) => {
   const now = new Date();
+
+  // Clear leftover tasks of removed pets, and keep every pet's score current
+  // (vaccination status now comes from the records).
+  const ownerPets = await Pet.find({ owner: ownerId }).select('_id isActive');
+  const removedIds = ownerPets.filter((p) => !p.isActive).map((p) => p._id);
+  if (removedIds.length > 0) {
+    await CareTask.deleteMany({ pet: { $in: removedIds }, status: { $in: ['pending', 'overdue'] } });
+  }
+  await Promise.all(ownerPets.filter((p) => p.isActive).map((p) => syncPetCareStats(p._id)));
   const pendingTasks = await CareTask.find({
     owner: ownerId,
     status: 'pending',

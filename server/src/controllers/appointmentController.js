@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Appointment from '../models/Appointment.js';
 import Clinic from '../models/Clinic.js';
 import Pet from '../models/Pet.js';
+import AdoptablePet from '../models/AdoptablePet.js';
 import Notification from '../models/Notification.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -103,8 +104,42 @@ export const getClinicAvailableSlots = asyncHandler(async (req, res) => {
   );
 });
 
+// Allowed status changes. Rejected / cancelled / completed are final so an approved
+// or finished visit can never be silently re-opened or overwritten.
+const STATUS_TRANSITIONS = {
+  pending: ['confirmed', 'rejected', 'cancelled'],
+  confirmed: ['completed', 'cancelled'],
+  rejected: [],
+  cancelled: [],
+  completed: [],
+};
+
+const populateForUser = (query) =>
+  query
+    .populate('clinic', 'name city area address phone isEmergency')
+    .populate('pet', 'name species photo')
+    .populate('adoptablePet', 'name species breed photos');
+
+const withPetName = (appointmentDoc) => {
+  const obj =
+    typeof appointmentDoc.toObject === 'function'
+      ? appointmentDoc.toObject()
+      : { ...appointmentDoc };
+  obj.petName =
+    obj.pet?.name || obj.adoptablePet?.name || obj.petName || '';
+  return obj;
+};
+
 export const createAppointment = asyncHandler(async (req, res) => {
-  const { clinic: clinicId, doctor, pet: petId, date, time, reason } = req.body;
+  const {
+    clinic: clinicId,
+    doctor,
+    pet: petId,
+    adoptablePet: adoptablePetId,
+    date,
+    time,
+    reason,
+  } = req.body;
 
   if (!mongoose.Types.ObjectId.isValid(clinicId)) {
     throw new ApiError(400, 'Invalid clinic identifier.');
@@ -126,6 +161,18 @@ export const createAppointment = asyncHandler(async (req, res) => {
     }
     if (validPet.owner.toString() !== req.user._id.toString()) {
       throw new ApiError(403, 'You can only book appointments for your own pets.');
+    }
+  }
+
+  // Adopters have no pet profile of their own: they can book for a listing instead.
+  let validAdoptablePet = null;
+  if (adoptablePetId) {
+    if (!mongoose.Types.ObjectId.isValid(adoptablePetId)) {
+      throw new ApiError(400, 'Invalid adoptable pet identifier.');
+    }
+    validAdoptablePet = await AdoptablePet.findById(adoptablePetId);
+    if (!validAdoptablePet) {
+      throw new ApiError(404, 'Selected adoptable pet could not be found.');
     }
   }
 
@@ -161,6 +208,8 @@ export const createAppointment = asyncHandler(async (req, res) => {
     doctor: selectedDoctor,
     user: req.user._id,
     pet: validPet?._id || undefined,
+    adoptablePet: validAdoptablePet?._id || undefined,
+    petName: validPet?.name || validAdoptablePet?.name || '',
     date: parsedDate,
     time,
     reason,
@@ -173,14 +222,14 @@ export const createAppointment = asyncHandler(async (req, res) => {
     type: 'system',
     severity: 'upcoming',
     title: `New Appointment Request: ${clinic.name}`,
-    message: `${req.user.name} requested a visit${validPet ? ` for ${validPet.name}` : ''} at ${time}.`,
+    message: `${req.user.name} requested a visit${validPet || validAdoptablePet ? ` for ${(validPet || validAdoptablePet).name}` : ''} at ${time}.`,
     link: '/vet-console',
     relatedId: appointment._id,
   });
 
-  const populated = await Appointment.findById(appointment._id)
-    .populate('clinic', 'name city area address phone')
-    .populate('pet', 'name species photo');
+  const populated = withPetName(
+    await populateForUser(Appointment.findById(appointment._id))
+  );
 
   return apiSuccess(
     res,
@@ -191,10 +240,14 @@ export const createAppointment = asyncHandler(async (req, res) => {
 });
 
 export const getMyAppointments = asyncHandler(async (req, res) => {
-  const appointments = await Appointment.find({ user: req.user._id })
-    .populate('clinic', 'name city area address phone isEmergency')
-    .populate('pet', 'name species photo')
-    .sort({ date: -1, createdAt: -1 });
+  // Every status is returned (pending, confirmed, rejected, completed, cancelled):
+  // an approved appointment must stay reachable after the vet moves it on.
+  const appointments = (
+    await populateForUser(Appointment.find({ user: req.user._id })).sort({
+      date: -1,
+      createdAt: -1,
+    })
+  ).map(withPetName);
 
   return apiSuccess(
     res,
@@ -215,13 +268,42 @@ export const getClinicAppointments = asyncHandler(async (req, res) => {
     .populate('clinic', 'name city area')
     .populate('user', 'name email phone')
     .populate('pet', 'name species breed photo')
+    .populate('adoptablePet', 'name species breed photos')
     .sort({ createdAt: -1 });
 
   return apiSuccess(
     res,
-    { appointments },
+    { appointments: appointments.map(withPetName) },
     'Clinic appointment requests fetched successfully.'
   );
+});
+
+// @desc    One appointment in full (booking user, owning clinic, or admin)
+// @route   GET /api/v1/appointments/:id
+// @access  Private
+export const getAppointmentById = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ApiError(400, 'Invalid appointment identifier.');
+  }
+
+  const appointment = await populateForUser(Appointment.findById(id))
+    .populate('clinic', 'name city area address phone isEmergency owner')
+    .populate('user', 'name email phone');
+  if (!appointment) throw new ApiError(404, 'Appointment not found.');
+
+  const isBookingUser =
+    String(appointment.user?._id || appointment.user) === String(req.user._id);
+  const isClinicOwner =
+    String(appointment.clinic?.owner || '') === String(req.user._id);
+  if (!isBookingUser && !isClinicOwner && req.user.role !== 'admin') {
+    throw new ApiError(403, 'You do not have permission to view this appointment.');
+  }
+
+  const obj = withPetName(appointment);
+  if (obj.clinic) delete obj.clinic.owner;
+  if (!isClinicOwner && req.user.role !== 'admin') delete obj.user;
+  return apiSuccess(res, { appointment: obj }, 'Appointment fetched successfully.');
 });
 
 export const updateAppointmentStatus = asyncHandler(async (req, res) => {
@@ -256,11 +338,34 @@ export const updateAppointmentStatus = asyncHandler(async (req, res) => {
     }
   }
 
+  if (status !== appointment.status) {
+    const allowed = STATUS_TRANSITIONS[appointment.status] || [];
+    if (!allowed.includes(status)) {
+      throw new ApiError(
+        409,
+        `An appointment that is ${appointment.status} cannot be changed to ${status}.`
+      );
+    }
+  }
+
   appointment.status = status;
   if (vetResponseNote !== undefined) {
     appointment.vetResponseNote = vetResponseNote;
   }
   await appointment.save();
+
+  // A finished visit is the pet's latest checkup (updates the wellness score too).
+  if (status === 'completed' && appointment.pet) {
+    const petId = appointment.pet._id || appointment.pet;
+    const visitDate = appointment.date || new Date();
+    const { default: Pet } = await import('../models/Pet.js');
+    await Pet.updateOne(
+      { _id: petId, $or: [{ lastCheckupDate: null }, { lastCheckupDate: { $lt: visitDate } }] },
+      { $set: { lastCheckupDate: visitDate } }
+    );
+    const { syncPetCareStats } = await import('../utils/careTaskHelpers.js');
+    await syncPetCareStats(petId);
+  }
 
   if (isClinicOwner || isAdmin) {
     await Notification.create({
@@ -268,16 +373,20 @@ export const updateAppointmentStatus = asyncHandler(async (req, res) => {
       type: 'system',
       severity: status === 'confirmed' ? 'done' : status === 'rejected' ? 'overdue' : 'info',
       title: `Appointment ${status.charAt(0).toUpperCase() + status.slice(1)}`,
-      message: `${appointment.clinic?.name || 'Veterinary clinic'} marked your request as ${status}.`,
+      message: `${appointment.clinic?.name || 'Veterinary clinic'} marked your request as ${
+        status === 'confirmed' ? 'approved' : status
+      }.${vetResponseNote ? ` Note: ${vetResponseNote}` : ''}`.slice(0, 500),
       link: '/appointments',
       relatedId: appointment._id,
     });
   }
 
-  const populated = await Appointment.findById(appointment._id)
-    .populate('clinic', 'name city area address phone')
-    .populate('user', 'name email phone')
-    .populate('pet', 'name species photo');
+  const populated = withPetName(
+    await populateForUser(Appointment.findById(appointment._id)).populate(
+      'user',
+      'name email phone'
+    )
+  );
 
   return apiSuccess(
     res,
