@@ -1,49 +1,28 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Ambulance,
   ArrowRight,
   ArrowUpRight,
-  Building2,
   ChevronLeft,
   ChevronRight,
   HeartHandshake,
   MapPin,
-  Quote,
-  Siren,
-  Sparkles,
   Users,
 } from 'lucide-react';
 import api from '../api/axios';
 import PageTransition from '../components/common/PageTransition';
 import SafeImage from '../components/common/SafeImage';
-import Marquee from '../components/fx/Marquee';
-import SpotlightCard from '../components/fx/SpotlightCard';
 import HowItWorks from '../components/home/HowItWorks';
 import PetOrbit from '../components/home/PetOrbit';
 import PhotoMosaic from '../components/home/PhotoMosaic';
 import SpeciesExplorer from '../components/home/SpeciesExplorer';
-import { Badge, Button, Card, ProgressBar, StarRating } from '../components/ui';
+import { Badge, Button, Card, ProgressBar } from '../components/ui';
 import { IMAGES } from '../constants/images';
-import { WELFARE_MODULES } from '../constants/modules';
 import { useAuth } from '../hooks/useAuth';
 import { formatCurrency, formatRelativeTime } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
-import { cn } from '../utils/cn';
-
-const BENTO_SPANS = [
-  'lg:col-span-2', '', '',
-  '', 'lg:col-span-2', '',
-  '', '', 'lg:col-span-2',
-  'lg:col-span-4',
-];
-
-const CAPABILITIES = [
-  'Vaccination reminders', 'Free vet slots', '24/7 emergency clinics', 'Geo-tagged rescue reports',
-  'Lost and found matching', 'Adoption compatibility score', 'Foster homes', 'Sponsor a treatment',
-  'Volunteer badges', 'Multi-species care guides',
-];
 
 const AnimatedCounter = ({ value = 0, prefix = '', suffix = '' }) => {
   const prefersReduced = useReducedMotion();
@@ -77,32 +56,11 @@ const AnimatedCounter = ({ value = 0, prefix = '', suffix = '' }) => {
   );
 };
 
-const TESTIMONIALS = [
-  {
-    quote:
-      'PawConnect kept Milo’s boosters and daily walking schedule on track while helping us book an emergency vet slot in F-7 within minutes.',
-    author: 'Aiman Farooq',
-    role: 'Pet Owner · Islamabad',
-    image: IMAGES.DOG_CAT_FRIENDS,
-    rating: 5,
-  },
-  {
-    quote:
-      'When we spotted an injured stray near Margalla Road, three volunteers and an on-call vet coordinated transport through the live rescue timeline.',
-    author: 'Rohab Israr',
-    role: 'Field Rescuer · Sector G-11',
-    image: IMAGES.DOG_RECOVERING,
-    rating: 5,
-  },
-  {
-    quote:
-      'The compatibility matcher showed me why an indoor tabby fit my apartment schedule—our shelter approval arrived the very next afternoon.',
-    author: 'Arhama Tariq',
-    role: 'Pet Adopter · F-10 Markaz',
-    image: IMAGES.CATS_ROOF,
-    rating: 5,
-  },
-];
+const SLIDE = {
+  enter: (x) => ({ x, opacity: 0 }),
+  center: { x: 0, opacity: 1 },
+  exit: (x) => ({ x: -x, opacity: 0 }),
+};
 
 const PARTNER_CLINICS = [
   { name: 'Pets & Paws Vet Clinic', city: 'F-7 Markaz, Islamabad', badge: '24/7 Triage' },
@@ -113,7 +71,6 @@ const PARTNER_CLINICS = [
 
 const HomePage = () => {
   const { user, isAuthenticated } = useAuth();
-  const [apiHealth, setApiHealth] = useState({ status: 'checking', database: 'checking' });
   const [publicData, setPublicData] = useState({
     stats: {
       petsCount: 0,
@@ -128,23 +85,15 @@ const HomePage = () => {
     latestRescueCases: [],
   });
   const [carouselIdx, setCarouselIdx] = useState(0);
-  const [testimonialIdx, setTestimonialIdx] = useState(0);
+  const [direction, setDirection] = useState(1);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([api.get('/health'), api.get('/stats/public')]).then(
-      ([healthRes, statsRes]) => {
+    Promise.allSettled([api.get('/stats/public')]).then(
+      ([statsRes]) => {
         if (!active) return;
 
-        if (healthRes.status === 'fulfilled') {
-          const payload = healthRes.value.data?.data;
-          setApiHealth({
-            status: payload?.status || 'healthy',
-            database: payload?.database || 'connected',
-          });
-        } else {
-          setApiHealth({ status: 'offline', database: 'disconnected' });
-        }
 
         if (statsRes.status === 'fulfilled') {
           const d = statsRes.value.data?.data;
@@ -179,18 +128,21 @@ const HomePage = () => {
 
   const nextCarousel = () => {
     if (!featuredAdoptablePets.length) return;
+    setDirection(1);
     setCarouselIdx((prev) => (prev + 1) % featuredAdoptablePets.length);
   };
 
   const prevCarousel = () => {
     if (!featuredAdoptablePets.length) return;
+    setDirection(-1);
     setCarouselIdx(
       (prev) => (prev - 1 + featuredAdoptablePets.length) % featuredAdoptablePets.length
     );
   };
 
+  const shift = reduceMotion ? 0 : direction * 80;
+
   const dashTarget = user?.role === 'admin' ? '/dashboard/admin' : '/dashboard';
-  const activeTestimonial = TESTIMONIALS[testimonialIdx % TESTIMONIALS.length];
 
   return (
     <PageTransition>
@@ -200,16 +152,7 @@ const HomePage = () => {
         <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-12 sm:px-6 lg:px-8 lg:pb-14 lg:pt-16">
           <div className="grid items-center gap-14 lg:grid-cols-12">
             <div className="lg:col-span-6">
-              <span className="glass-dark inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold text-white/85">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    apiHealth.status === 'healthy' ? 'bg-success shadow-[0_0_0_4px_rgba(31,157,105,0.25)]' : 'bg-accent-500'
-                  }`}
-                />
-                {apiHealth.status === 'healthy' ? 'Platform online' : 'Connecting to the server'}
-              </span>
-
-              <h1 className="mt-6 font-display text-[40px] font-semibold leading-[1.05] tracking-tight text-white text-balance sm:text-6xl">
+              <h1 className="font-display text-[40px] font-semibold leading-[1.05] tracking-tight text-white text-balance sm:text-6xl">
                 Help for any animal, in minutes.
               </h1>
 
@@ -226,24 +169,17 @@ const HomePage = () => {
                 </Link>
                 {isAuthenticated ? (
                   <Link to={dashTarget}>
-                    <Button variant="accent" size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                    <Button variant="outline" size="lg" className="!border-white/40 !bg-transparent !text-white hover:!bg-white/10" rightIcon={<ArrowRight className="h-4 w-4" />}>
                       Open my workspace
                     </Button>
                   </Link>
                 ) : (
                   <Link to="/register">
-                    <Button variant="accent" size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                    <Button variant="outline" size="lg" className="!border-white/40 !bg-transparent !text-white hover:!bg-white/10" rightIcon={<ArrowRight className="h-4 w-4" />}>
                       Create free account
                     </Button>
                   </Link>
                 )}
-                <Link
-                  to="/emergency"
-                  className="inline-flex h-12 items-center gap-2 rounded-2xl border border-white/15 px-5 text-sm font-bold text-white/90 transition hover:border-danger hover:bg-danger/20"
-                >
-                  <Siren className="h-4 w-4 text-danger" />
-                  My pet is in an emergency
-                </Link>
               </div>
             </div>
 
@@ -268,35 +204,10 @@ const HomePage = () => {
           </div>
         </div>
 
-        <div className="relative border-t border-white/10 bg-black/20 py-4">
-          <Marquee>
-            {CAPABILITIES.map((c) => (
-              <span key={c} className="whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-bold text-white/75">
-                {c}
-              </span>
-            ))}
-          </Marquee>
-        </div>
-      </section>
-
-      {/* SPECIES */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div className="max-w-xl">
-            <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
-              Care guides for seven kinds of companion
-            </h2>
-            <p className="mt-2 text-sm text-ink-500">Hover or tap a species to see what its guide covers.</p>
-          </div>
-          <Link to="/care-guide" className="inline-flex items-center gap-1 text-sm font-bold text-brand-600 hover:text-brand-700 dark:text-brand-300">
-            All care guides <ArrowUpRight className="h-4 w-4" />
-          </Link>
-        </div>
-        <SpeciesExplorer />
       </section>
 
       {/* PHOTO MOSAIC */}
-      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="mb-8 max-w-2xl">
           <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
             Start with what you need today
@@ -306,84 +217,14 @@ const HomePage = () => {
         <PhotoMosaic />
       </section>
 
-      {/* MODULES BENTO */}
-      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="mb-8 max-w-2xl">
-          <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
-            Everything an animal and its people need
-          </h2>
-          <p className="mt-2 text-sm text-ink-500">Ten tools, one account. Pick what you need today.</p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {WELFARE_MODULES.map((m, i) => {
-            const Icon = m.icon;
-            const isEmergency = m.color === 'danger';
-            const isRescue = m.to === '/rescue';
-            const dark = isRescue || i === 9;
-            return (
-              <SpotlightCard
-                key={m.title}
-                as={Link}
-                to={m.to}
-                warm={isEmergency}
-                className={cn(
-                  'group flex min-h-[188px] flex-col justify-between rounded-3xl border p-6 transition-transform duration-300 hover:-translate-y-1',
-                  BENTO_SPANS[i],
-                  dark
-                    ? 'theme-pine border-white/10 bg-gradient-to-br from-[#14594A] to-[#0A261F] shadow-soft-md'
-                    : isEmergency
-                      ? 'border-danger/25 bg-gradient-to-br from-danger-50 to-surface shadow-soft-sm dark:from-danger/15'
-                      : 'border-line bg-surface shadow-soft-sm'
-                )}
-              >
-                <div className="flex items-start justify-between">
-                  <span
-                    className={cn(
-                      'flex h-12 w-12 items-center justify-center rounded-2xl',
-                      dark && 'bg-white/10 text-white',
-                      isEmergency && 'bg-danger text-white shadow-[0_8px_20px_-6px_rgba(214,69,69,0.6)]',
-                      !dark && !isEmergency && 'bg-brand-50 text-brand-700 dark:bg-brand-900/60 dark:text-brand-200'
-                    )}
-                  >
-                    <Icon className="h-6 w-6" />
-                  </span>
-                  <ArrowUpRight className="h-5 w-5 text-ink-300 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-500" />
-                </div>
-                <div className="mt-8">
-                  <h3 className="font-display text-xl font-semibold text-ink-900">{m.title}</h3>
-                  <p className="mt-1.5 max-w-md text-sm leading-relaxed text-ink-500">{m.description}</p>
-                </div>
-              </SpotlightCard>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* HOW IT WORKS */}
-      <section className="border-y border-line bg-surface-2/50">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="mb-8 max-w-2xl">
-            <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
-              From the first alert to a safe home
-            </h2>
-            <p className="mt-2 text-sm text-ink-500">Choose a step to see what you will do in the app.</p>
-          </div>
-          <HowItWorks />
-        </div>
-      </section>
-
       {/* 6. Featured Adoptables & Latest Rescue Teaser */}
       {(visibleAdoptables.length > 0 || latestRescueCases.length > 0) && (
-        <section className="mx-auto max-w-7xl space-y-12 px-4 py-10 sm:px-6 lg:px-8">
+        <section className="mx-auto max-w-7xl space-y-16 px-4 py-16 sm:px-6 lg:px-8">
           {visibleAdoptables.length > 0 && (
             <div>
               <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <Badge variant="warmth" dot>
-                    Adopt &amp; Foster
-                  </Badge>
-                  <h2 className="mt-2 font-display text-2xl font-bold text-ink-900 sm:text-3xl">
+                  <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
                     Companions ready for loving homes
                   </h2>
                 </div>
@@ -412,15 +253,27 @@ const HomePage = () => {
                 </div>
               </div>
 
-              <div className="grid gap-5 md:grid-cols-3">
+              <div className="relative -mx-2 grid gap-5 overflow-hidden px-2 py-2 md:grid-cols-3">
+                <AnimatePresence mode="popLayout" initial={false} custom={shift}>
                 {visibleAdoptables.map((pet) => (
-                  <Link key={pet._id} to={`/adoption/${pet._id}`}>
+                  <motion.div
+                    key={pet._id}
+                    layout={!reduceMotion}
+                    custom={shift}
+                    variants={SLIDE}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    whileHover={reduceMotion ? undefined : { y: -6 }}
+                    transition={{ duration: 0.35 }}
+                  >
+                  <Link to={`/adoption/${pet._id}`} className="group block">
                     <Card hoverable padding="p-0" className="overflow-hidden">
                       <SafeImage
-                        src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER}
+                        src={resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION}
                         alt={pet.name}
-                        wrapperClassName="aspect-[16/10] w-full"
-                        className="h-full w-full object-cover"
+                        wrapperClassName="aspect-[16/10] w-full overflow-hidden"
+                        className="h-full w-full object-cover transition-transform duration-500 motion-safe:group-hover:scale-105"
                       />
                       <div className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -438,7 +291,9 @@ const HomePage = () => {
                       </div>
                     </Card>
                   </Link>
+                  </motion.div>
                 ))}
+                </AnimatePresence>
               </div>
             </div>
           )}
@@ -447,10 +302,7 @@ const HomePage = () => {
             <div>
               <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <Badge variant="danger" dot>
-                    Live Field Cases
-                  </Badge>
-                  <h2 className="mt-2 font-display text-2xl font-bold text-ink-900 sm:text-3xl">
+                  <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
                     Recent rescue reports &amp; treatments
                   </h2>
                 </div>
@@ -466,7 +318,11 @@ const HomePage = () => {
                   const target = rc.donation?.target || 0;
                   const collected = rc.donation?.collected || 0;
                   return (
-                    <Link key={rc._id} to={`/rescue/${rc._id}`}>
+                    <Link
+                      key={rc._id}
+                      to={`/rescue/${rc._id}`}
+                      className="block transition-transform duration-300 motion-safe:hover:-translate-y-1.5"
+                    >
                       <Card hoverable className="flex h-full flex-col justify-between">
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -516,135 +372,98 @@ const HomePage = () => {
         </section>
       )}
 
-      {/* 7. Partner Clinics & Community Testimonials */}
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid gap-8 lg:grid-cols-12">
-          {/* Testimonial Slider */}
-          <Card variant="elevated" className="flex flex-col justify-between lg:col-span-7">
-            <div>
-              <div className="flex items-center justify-between">
-                <Badge variant="brand">Community Voices</Badge>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTestimonialIdx((i) => (i - 1 + TESTIMONIALS.length) % TESTIMONIALS.length)
-                    }
-                    aria-label="Previous testimonial"
-                    className="rounded-lg border border-line p-1.5 text-ink-500 hover:bg-surface-2 hover:text-ink-900"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTestimonialIdx((i) => (i + 1) % TESTIMONIALS.length)}
-                    aria-label="Next testimonial"
-                    className="rounded-lg border border-line p-1.5 text-ink-500 hover:bg-surface-2 hover:text-ink-900"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <Quote className="mt-5 h-8 w-8 text-accent-500" aria-hidden="true" />
-              <p className="mt-3 font-display text-xl font-medium leading-relaxed text-ink-900">
-                “{activeTestimonial.quote}”
-              </p>
-            </div>
-
-            <div className="mt-6 flex items-center justify-between border-t border-line pt-4">
-              <div className="flex items-center gap-3">
-                <SafeImage
-                  src={activeTestimonial.image}
-                  alt={activeTestimonial.author}
-                  wrapperClassName="h-11 w-11 rounded-full border border-line"
-                  className="h-full w-full object-cover"
-                />
-                <div>
-                  <p className="text-sm font-extrabold text-ink-900">
-                    {activeTestimonial.author}
-                  </p>
-                  <p className="text-xs text-ink-500">{activeTestimonial.role}</p>
-                </div>
-              </div>
-              <StarRating value={activeTestimonial.rating} readonly size="sm" />
-            </div>
-          </Card>
-
-          {/* Trusted Clinic Strip */}
-          <Card variant="subtle" className="lg:col-span-5">
-            <div className="flex items-center justify-between">
-              <Badge variant="success" dot>
-                Verified Care Network
-              </Badge>
-              <Building2 className="h-5 w-5 text-brand-600 dark:text-brand-300" />
-            </div>
-            <h3 className="mt-3 font-display text-xl font-bold text-ink-900">
-              Partner Clinics &amp; Shelters
-            </h3>
-            <p className="mt-1 text-xs text-ink-500">
-              Verified clinics accepting online slot bookings and rescue triage.
-            </p>
-            <div className="mt-4 space-y-2.5">
-              {PARTNER_CLINICS.map((clinic) => (
-                <Link
-                  key={clinic.name}
-                  to="/vets"
-                  className="flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 transition hover:border-brand-300"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-ink-900">{clinic.name}</p>
-                    <p className="text-[11px] text-ink-500">{clinic.city}</p>
-                  </div>
-                  <Badge variant="brand" size="sm">
-                    {clinic.badge}
-                  </Badge>
-                </Link>
-              ))}
-            </div>
-          </Card>
+      {/* HOW IT WORKS */}
+      <section className="theme-pine bg-gradient-to-b from-[#0B2B24] to-[#07201B]">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+          <div className="mb-8 max-w-2xl">
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
+              From the first alert to a safe home
+            </h2>
+            <p className="mt-2 text-sm text-ink-500">Three steps, from your pet’s first record to a new home.</p>
+          </div>
+          <HowItWorks />
         </div>
       </section>
 
-      {/* PACK BAND */}
-      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="group relative isolate overflow-hidden rounded-[2rem] shadow-soft-lg">
-          <img
-            src={IMAGES.PACK_BANNER}
-            alt="Dogs and cats walking together in a park"
-            loading="lazy"
-            draggable="false"
-            className="h-[300px] w-full object-cover transition-transform duration-[2000ms] ease-out group-hover:scale-105 sm:h-[360px]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#06201A]/90 via-[#06201A]/55 to-transparent" />
-          <div className="absolute inset-0 flex items-center p-6 sm:p-12">
-            <div className="max-w-md">
-              <h2 className="font-display text-3xl font-semibold text-white text-balance sm:text-4xl">
-                One community for every companion
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-white/75 sm:text-base">
-                Dogs, cats, rabbits, birds and more. Owners, vets, rescuers and shelters share the same live board.
-              </p>
-              <Link to="/register" className="mt-6 inline-block">
-                <Button variant="accent" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  Join PawConnect
-                </Button>
-              </Link>
-            </div>
+      {/* SPECIES */}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-xl">
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-900 text-balance sm:text-4xl">
+              Care guides for seven kinds of companion
+            </h2>
+            <p className="mt-2 text-sm text-ink-500">Hover or tap a species to see what its guide covers.</p>
           </div>
+          <Link to="/care-guide" className="inline-flex items-center gap-1 text-sm font-bold text-brand-600 hover:text-brand-700 dark:text-brand-300">
+            All care guides <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
+        <SpeciesExplorer />
+      </section>
+
+      {/* 7. Partner Clinics */}
+      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="grid items-stretch gap-6 lg:grid-cols-12">
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, x: -40 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.6 }}
+            className="group relative isolate flex min-h-[340px] flex-col justify-end overflow-hidden rounded-3xl p-7 shadow-soft-lg lg:col-span-5"
+          >
+            <img
+              src={IMAGES.HOSPITAL}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-700 motion-safe:group-hover:scale-105"
+            />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#06201A] via-[#06201A]/60 to-transparent" />
+            <h2 className="font-display text-3xl font-semibold text-white text-balance sm:text-4xl">
+              Partner Clinics &amp; Shelters
+            </h2>
+            <p className="mt-2 text-sm text-white/85">
+              Verified clinics accepting online slot bookings and rescue triage.
+            </p>
+          </motion.div>
+
+          <ul className="flex flex-col justify-center gap-3 lg:col-span-7">
+            {PARTNER_CLINICS.map((clinic, i) => (
+              <motion.li
+                key={clinic.name}
+                initial={reduceMotion ? false : { opacity: 0, x: 40 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, amount: 0.5 }}
+                transition={{ duration: 0.45, delay: i * 0.12 }}
+              >
+                <Link
+                  to="/vets"
+                  className="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 shadow-soft-sm transition duration-300 hover:border-brand-500 hover:shadow-soft-md motion-safe:hover:translate-x-2"
+                >
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white">
+                    <MapPin className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-ink-900">{clinic.name}</span>
+                    <span className="block text-xs text-ink-500">{clinic.city}</span>
+                  </span>
+                  <Badge variant="brand" size="sm">
+                    {clinic.badge}
+                  </Badge>
+                  <ArrowRight className="hidden h-4 w-4 shrink-0 text-brand-500 transition-transform duration-300 group-hover:translate-x-1 sm:block" />
+                </Link>
+              </motion.li>
+            ))}
+          </ul>
         </div>
       </section>
 
       {/* CTA */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 pt-4 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="theme-pine hero-pine relative overflow-hidden rounded-[2rem] p-8 shadow-soft-lg sm:p-12">
           <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden="true" />
           <div className="relative grid items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-8">
-              <span className="glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-white/85">
-                <Sparkles className="h-3.5 w-3.5 text-accent-300" />
-                Two hours a week is enough
-              </span>
-              <h2 className="mt-4 font-display text-3xl font-semibold text-white text-balance sm:text-4xl">
+              <h2 className="font-display text-3xl font-semibold text-white text-balance sm:text-4xl">
                 Take a rescue shift, or fund one operation
               </h2>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">
@@ -667,7 +486,7 @@ const HomePage = () => {
             <div className="hidden lg:col-span-4 lg:block">
               <div className="float-slow overflow-hidden rounded-3xl border border-white/15 shadow-soft-lg">
                 <SafeImage
-                  src={IMAGES.VOLUNTEER_GROUP}
+                  src={IMAGES.VOLUNTEER}
                   alt="Volunteers caring for shelter animals"
                   wrapperClassName="aspect-[4/3] w-full"
                   className="h-full w-full object-cover"

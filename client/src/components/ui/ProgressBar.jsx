@@ -1,4 +1,5 @@
-import { motion } from 'framer-motion';
+import { useRef } from 'react';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { cn } from '../../utils/cn';
 
 const BAR_COLORS = {
@@ -28,6 +29,9 @@ const ProgressBar = ({
 }) => {
   const safeMax = max > 0 ? max : 100;
   const percent = Math.min(100, Math.max(0, Math.round((value / safeMax) * 100)));
+  const trackRef = useRef(null);
+  const inView = useInView(trackRef, { once: true, amount: 'all' });
+  const reduceMotion = useReducedMotion();
 
   return (
     <div className={cn('w-full', className)}>
@@ -38,6 +42,7 @@ const ProgressBar = ({
         </div>
       )}
       <div
+        ref={trackRef}
         role="progressbar"
         aria-valuenow={percent}
         aria-valuemin={0}
@@ -49,8 +54,8 @@ const ProgressBar = ({
       >
         <motion.div
           initial={{ width: 0 }}
-          animate={{ width: `${percent}%` }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          animate={{ width: inView || reduceMotion ? `${percent}%` : 0 }}
+          transition={{ duration: reduceMotion ? 0 : 1.1, ease: [0.22, 1, 0.36, 1] }}
           className={cn(
             'h-full rounded-full',
             BAR_COLORS[variant] || BAR_COLORS.brand
