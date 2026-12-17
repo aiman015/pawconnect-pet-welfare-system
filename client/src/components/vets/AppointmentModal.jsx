@@ -51,6 +51,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
   const [slots, setSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [isClinicClosedDay, setIsClinicClosedDay] = useState(false);
+  const [hoursKnown, setHoursKnown] = useState(true);
 
   const {
     register,
@@ -129,6 +130,7 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
       .then((res) => {
         const list = res.data?.data?.slots || [];
         const closed = Boolean(res.data?.data?.isClosed);
+        setHoursKnown(res.data?.data?.hoursKnown !== false);
         setSlots(list);
         setIsClinicClosedDay(closed);
         const firstFree = list.find(
@@ -279,6 +281,12 @@ const AppointmentModal = ({ isOpen, onClose, clinic, onBooked }) => {
             <label className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-ink-700">
               Available Time Slots
             </label>
+            {!hoursKnown && !isClinicClosedDay && (
+              <p className="mb-2 rounded-xl bg-accent-50 p-3 text-xs font-bold text-ink-900">
+                This clinic has not listed its opening hours. Pick a time that suits you; the clinic
+                will confirm it or suggest another time.
+              </p>
+            )}
             {slotsLoading ? (
               <p className="text-xs text-ink-700">Checking free slots…</p>
             ) : isClinicClosedDay ? (

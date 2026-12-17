@@ -25,7 +25,7 @@ const MyAppointmentsSection = () => {
   const load = useCallback(async () => {
     try {
       const res = await api.get('/appointments/my');
-      setAppointments(res.data?.data?.appointments || []);
+      setAppointments((res.data?.data?.appointments || [] || []).filter((a) => !['cancelled', 'rejected'].includes(a.status)));
     } catch {
       /* keep the last known list on a background failure */
     } finally {

@@ -569,7 +569,11 @@ const DashboardHomePage = () => {
         banner
         badge={view.badge}
         title={`${getTimeGreeting()}, ${user?.name?.split(' ')[0] || 'Friend'}`}
-        subtitle={view.subtitle}
+        subtitle={
+          isAdopter && recommendedPets.some((p) => typeof p.compatibilityScore === 'number')
+            ? 'Your compatibility scores are ready. Browse your best matches below or update your preferences anytime.'
+            : view.subtitle
+        }
         actions={
           <>
             {view.quickActions?.slice(0, 2).map((act) => (
@@ -1325,31 +1329,6 @@ const DashboardHomePage = () => {
         )
       )}
 
-      {/* Universal Bento Footer Quick Bar */}
-      {/* Quick bar hidden for pet owners */}
-      {!isOwner && (
-      <Card variant="subtle" padding="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/60 dark:text-brand-200">
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-ink-900">Need quick navigation?</p>
-              <p className="text-xs text-ink-500">
-                Press <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-bold">Ctrl</kbd> + <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-bold">K</kbd> anytime to jump to any page or toggle dark mode.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/lost-found"><Button size="xs" variant="outline">Lost &amp; Found</Button></Link>
-            <Link to="/donate"><Button size="xs" variant="outline" leftIcon={<HeartHandshake className="h-3.5 w-3.5" />}>Donate</Button></Link>
-            <Link to="/volunteer"><Button size="xs" variant="outline" leftIcon={<Users className="h-3.5 w-3.5" />}>Volunteer</Button></Link>
-            <Link to="/care-planner"><Button size="xs" variant="outline" leftIcon={<CalendarHeart className="h-3.5 w-3.5" />}>Planner</Button></Link>
-          </div>
-        </div>
-      </Card>
-      )}
     </PageTransition>
   );
 };

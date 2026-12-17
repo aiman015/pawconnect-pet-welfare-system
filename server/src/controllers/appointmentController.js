@@ -24,6 +24,17 @@ const formatHHMM = (mins) => {
 // @desc    Get available & booked time slots for a clinic/doctor on a date
 // @route   GET /api/v1/appointments/slots
 // @access  Public
+// A pending request whose date has passed is closed, so old requests do not
+// pile up as "pending" for the owner and the vet.
+const expireStaleAppointments = async (filter) => {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  await Appointment.updateMany(
+    { ...filter, status: 'pending', date: { $lt: todayStart } },
+    { $set: { status: 'cancelled', vetResponseNote: 'Expired: the visit date passed before the clinic confirmed.' } }
+  );
+};
+
 export const getClinicAvailableSlots = asyncHandler(async (req, res) => {
   const { clinicId, date, doctor } = req.query;
   if (!clinicId || !mongoose.Types.ObjectId.isValid(clinicId)) {
@@ -99,7 +110,7 @@ export const getClinicAvailableSlots = asyncHandler(async (req, res) => {
 
   return apiSuccess(
     res,
-    { dayName, isClosed: false, slots },
+    { dayName, isClosed: false, slots, hoursKnown: Boolean(clinic.isEmergency || (clinic.timings || []).length > 0) },
     'Available slots fetched.'
   );
 });
@@ -234,12 +245,15 @@ export const createAppointment = asyncHandler(async (req, res) => {
   return apiSuccess(
     res,
     { appointment: populated },
-    'Appointment request submitted! The clinic will confirm shortly.',
+    (clinic.timings || []).length > 0 || clinic.isEmergency
+      ? 'Appointment request submitted! The clinic will confirm shortly.'
+      : 'Request sent. This clinic has not listed its opening hours, so it will confirm your time or suggest another one.',
     201
   );
 });
 
 export const getMyAppointments = asyncHandler(async (req, res) => {
+  await expireStaleAppointments({ user: req.user._id });
   // Every status is returned (pending, confirmed, rejected, completed, cancelled):
   // an approved appointment must stay reachable after the vet moves it on.
   const appointments = (
@@ -264,6 +278,7 @@ export const getClinicAppointments = asyncHandler(async (req, res) => {
     clinicFilter = { clinic: { $in: ids } };
   }
 
+  await expireStaleAppointments(clinicFilter);
   const appointments = await Appointment.find(clinicFilter)
     .populate('clinic', 'name city area')
     .populate('user', 'name email phone')
