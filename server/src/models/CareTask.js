@@ -97,6 +97,16 @@ const careTaskSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // Daily routines are not carried as debt: a day that passed without the
+    // task being done is counted here and the task moves on to today.
+    missedCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    lastMissedAt: {
+      type: Date,
+    },
   },
   {
     timestamps: true,
