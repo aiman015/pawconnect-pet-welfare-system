@@ -154,7 +154,7 @@ const AdoptionDetailPage = () => {
     );
   }
 
-  const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.ADOPTION;
+  const photo = resolveMediaUrl(pet.photos?.[0]) || IMAGES.PLACEHOLDER;
   const isAvailable = pet.status === 'available';
     const isOwnListing =
     user && (pet.postedBy?._id === user._id || pet.postedBy === user._id);

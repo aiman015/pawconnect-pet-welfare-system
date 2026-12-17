@@ -94,6 +94,12 @@ const adoptablePetSchema = new mongoose.Schema(
       maxlength: 300,
       default: '',
     },
+    // Set when an owner lists one of their own pets (My Pets).
+    sourcePet: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Pet',
+      default: null,
+    },
     adoptionFee: {
       type: Number,
       min: 0,
