@@ -124,6 +124,11 @@ const DashboardHomePage = () => {
   const [rescuerLoading, setRescuerLoading] = useState(isRescuer);
   const [rescuerError, setRescuerError] = useState('');
   const [allRescues, setAllRescues] = useState([]);
+  // My own open cases, and unclaimed reports (own city first), each fetched on
+  // their own so they aren't limited to the newest 30 cases in the system.
+  const [myRescues, setMyRescues] = useState([]);
+  const [unclaimedRescues, setUnclaimedRescues] = useState([]);
+  const [unclaimedScope, setUnclaimedScope] = useState('city');
   // Real totals from the server (not just the 30 newest cases)
   const [rescueCounts, setRescueCounts] = useState(null);
   const [busyCaseId, setBusyCaseId] = useState('');
@@ -189,23 +194,39 @@ const DashboardHomePage = () => {
     }
   }, [isOwner]);
 
-  const fetchRescuerDashboard = useCallback(async () => {
+  // silent = refresh in the background (polling, after claim/move) without the
+  // loading skeleton, so cards can animate in and out instead of flashing.
+  const fetchRescuerDashboard = useCallback(async ({ silent = false } = {}) => {
     if (!isRescuer) return;
-    setRescuerLoading(true);
-    setRescuerError('');
+    if (!silent) {
+      setRescuerLoading(true);
+      setRescuerError('');
+    }
     try {
-      // Totals come from the server's count, so they stay right past 30 cases.
+      // Totals come from the server's count, so they stay right past 50 cases.
       // Active / at vet / resolved are counted in the rescuer's own city.
       const cityParam = user?.city ? { city: user.city } : {};
       const total = (r) => r.data?.data?.pagination?.total ?? 0;
-      const [res, openRes, mineRes, vetRes, doneRes] = await Promise.all([
-        api.get('/rescues', { params: { limit: 30 } }),
-        api.get('/rescues', { params: { status: 'open', limit: 1, ...cityParam } }),
-        api.get('/rescues', { params: { status: 'open', assignedToMe: 'true', limit: 1 } }),
+      const list = (r) => r.data?.data?.rescues || [];
+      const [mineRes, openRes, vetRes, doneRes] = await Promise.all([
+        api.get('/rescues', { params: { status: 'open', assignedToMe: 'true', limit: 50 } }),
+        api.get('/rescues', { params: { status: 'open', limit: 50, ...cityParam } }),
         api.get('/rescues', { params: { status: 'at-vet-clinic', limit: 1, ...cityParam } }),
         api.get('/rescues', { params: { status: 'resolved', limit: 1, ...cityParam } }),
       ]);
-      setAllRescues(res.data?.data?.rescues || []);
+      let unclaimed = list(openRes).filter((r) => !r.assignedRescuer);
+      let scope = user?.city ? 'city' : 'all';
+      // Nothing waiting in my city: show other cities rather than an empty list.
+      if (user?.city && unclaimed.length === 0) {
+        const anyRes = await api.get('/rescues', { params: { status: 'open', limit: 50 } });
+        unclaimed = list(anyRes).filter((r) => !r.assignedRescuer);
+        scope = 'all';
+      }
+      const mine = list(mineRes);
+      setMyRescues(mine);
+      setUnclaimedRescues(unclaimed);
+      setUnclaimedScope(scope);
+      setAllRescues([...mine, ...unclaimed]);
       setRescueCounts({
         open: total(openRes),
         mine: total(mineRes),
@@ -213,11 +234,18 @@ const DashboardHomePage = () => {
         resolved: total(doneRes),
       });
     } catch (error) {
-      setRescuerError(getFriendlyErrorMessage(error));
+      if (!silent) setRescuerError(getFriendlyErrorMessage(error));
     } finally {
-      setRescuerLoading(false);
+      if (!silent) setRescuerLoading(false);
     }
   }, [isRescuer, user?.city]);
+
+  // New reports appear on their own (every 30 s and when you come back to the tab).
+  const refreshRescuerSilently = useCallback(
+    () => fetchRescuerDashboard({ silent: true }),
+    [fetchRescuerDashboard]
+  );
+  usePolling(refreshRescuerSilently, 30000, isRescuer);
 
   const fetchAdopterDashboard = useCallback(async () => {
     if (!isAdopter) return;
@@ -376,7 +404,7 @@ const DashboardHomePage = () => {
     try {
       await api.patch(`/rescues/${rescueId}/assign`);
       toast.success('Rescue case claimed!');
-      await fetchRescuerDashboard();
+      await fetchRescuerDashboard({ silent: true });
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
@@ -385,18 +413,21 @@ const DashboardHomePage = () => {
     }
   };
 
-  const handleAdvanceRescue = async (rescue) => {
+  // Moves a case to the next step, or to a later one (targetKey) when skipping.
+  const handleAdvanceRescue = async (rescue, targetKey) => {
     const idx = RESCUE_STATUS_STEPS.findIndex((s) => s.key === rescue.status);
-    const next = RESCUE_STATUS_STEPS[idx + 1];
+    const next = targetKey
+      ? RESCUE_STATUS_STEPS.find((s, i) => s.key === targetKey && i > idx)
+      : RESCUE_STATUS_STEPS[idx + 1];
     if (!next) return;
     setBusyCaseId(rescue._id);
     try {
       await api.patch(`/rescues/${rescue._id}/status`, {
         status: next.key,
-        note: `Advanced to ${next.label} from Rescuer Desk`,
+        note: `Moved to ${next.label} from Rescuer Desk`,
       });
       toast.success(`Moved to ${next.label}!`);
-      await fetchRescuerDashboard();
+      await fetchRescuerDashboard({ silent: true });
       refreshNotifications();
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error));
@@ -448,24 +479,19 @@ const DashboardHomePage = () => {
     return items.sort((a, b) => new Date(a.nextDueDate) - new Date(b.nextDueDate));
   }, [ownerPets]);
 
-  const myAssignedRescues = useMemo(
-    () =>
-      allRescues.filter(
-        (r) =>
-          (r.assignedRescuer?._id === user?._id || r.assignedRescuer === user?._id) &&
-          r.status !== 'resolved'
-      ),
-    [allRescues, user?._id]
-  );
+  const myAssignedRescues = myRescues;
 
   const openNearbyRescues = useMemo(
     () => {
       const rank = { critical: 0, high: 1, medium: 2, low: 3 };
-      return allRescues
-        .filter((r) => !r.assignedRescuer && r.status !== 'resolved')
-        .sort((a, b) => (rank[a.urgency] ?? 4) - (rank[b.urgency] ?? 4));
+      // Most urgent first, then newest first.
+      return [...unclaimedRescues].sort(
+        (a, b) =>
+          (rank[a.urgency] ?? 4) - (rank[b.urgency] ?? 4) ||
+          new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
     },
-    [allRescues]
+    [unclaimedRescues]
   );
 
   const computedStats = useMemo(() => {
@@ -888,6 +914,8 @@ const DashboardHomePage = () => {
               reports={openNearbyRescues}
               busyId={busyCaseId}
               onClaim={handleClaimRescue}
+              city={user?.city || ''}
+              scope={unclaimedScope}
             />
           </div>
         )
@@ -1240,7 +1268,10 @@ const DashboardHomePage = () => {
           <ErrorState message={volunteerError} onRetry={fetchVolunteerDashboard} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            <VolunteerShiftsPanel opportunities={openOpportunities} />
+            <VolunteerShiftsPanel
+              opportunities={openOpportunities}
+              mySignups={volunteerHistory.upcomingSignups}
+            />
             <BadgeMedalsPanel history={volunteerHistory} />
 
             {/* FR-DASH-06: contribution history */}

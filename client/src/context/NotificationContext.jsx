@@ -58,7 +58,10 @@ export const NotificationProvider = ({ children }) => {
 
           freshUrgent.slice(0, 2).forEach((item) => {
             toastedIdsRef.current.add(item._id);
-            if (item.severity === 'overdue') {
+            if (item.type === 'rescue') {
+              // A new urgent rescue is an alert, not a failure: no red error cross.
+              toast(`${item.title} — ${item.message}`, { icon: '🚨', duration: 6000 });
+            } else if (item.severity === 'overdue') {
               toast.error(`${item.title} — ${item.message}`, {
                 duration: 5000,
               });

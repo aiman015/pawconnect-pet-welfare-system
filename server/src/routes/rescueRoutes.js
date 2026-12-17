@@ -7,6 +7,7 @@ import {
   deleteRescueCase,
   getRescueCaseById,
   getRescueCases,
+  releaseRescueCase,
   updateRescueCase,
   updateRescueStatus,
 } from '../controllers/rescueController.js';
@@ -27,7 +28,7 @@ const router = Router();
 router.param('id', validateObjectId('id'));
 
 router.get('/', optionalAuth, getRescueCases);
-router.get('/:id', getRescueCaseById);
+router.get('/:id', optionalAuth, getRescueCaseById);
 
 router.post(
   '/',
@@ -85,6 +86,12 @@ router.patch(
   assignRescuer
 );
 
+router.patch(
+  '/:id/release',
+  protect,
+  authorizeRoles('rescuer', 'shelter', 'admin'),
+  releaseRescueCase
+);
 router.post(
   '/:id/updates',
   protect,

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   ArrowLeft,
+  Camera,
   Clock,
   Expand,
   HeartHandshake,
@@ -11,6 +12,7 @@ import {
   ShieldPlus,
   Trash2,
   UserCheck,
+  UserMinus,
 } from 'lucide-react';
 import api from '../api/axios';
 import ContactActions from '../components/common/ContactActions';
@@ -20,6 +22,8 @@ import ReportContentButton from '../components/common/ReportContentButton';
 import RescueMap from '../components/rescue/RescueMap';
 import RescueTimeline from '../components/rescue/RescueTimeline';
 import RescuePhotoLightbox from '../components/rescue/RescuePhotoLightbox';
+import { formatRescueAddress } from '../components/rescue/rescueMapShared';
+import { shrinkImage } from '../components/ui/FileUpload';
 import {
   getPinColor,
   PIN_COLOR_MAP,
@@ -76,6 +80,8 @@ const RescueDetailPage = () => {
   const [postingUpdate, setPostingUpdate] = useState(false);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const fetchCase = useCallback(async () => {
@@ -103,15 +109,30 @@ const RescueDetailPage = () => {
     fetchCase();
   }, [fetchCase]);
 
-  const canManageStatus = ['rescuer', 'shelter', 'vet', 'admin'].includes(
-    user?.role
-  );
+  const assignedId = rescue?.assignedRescuer?._id || rescue?.assignedRescuer || '';
+  const isMine = Boolean(user?._id && assignedId && String(assignedId) === String(user._id));
+  // Same rule as the server: admins, shelters and vets, the assigned rescuer,
+  // or any rescuer while nobody has claimed the case yet.
+  const canManageStatus =
+    ['shelter', 'vet', 'admin'].includes(user?.role) ||
+    (user?.role === 'rescuer' && (!assignedId || isMine));
+  const claimedBySomeoneElse = Boolean(assignedId && !isMine);
+  const reporterId = rescue?.reporter?._id || rescue?.reporter || '';
+  // Phone numbers and emails are only sent to responders, the reporter and the
+  // assigned rescuer (the server removes them for everyone else).
+  const viewerSeesContacts =
+    ['rescuer', 'shelter', 'vet', 'admin'].includes(user?.role) ||
+    isMine ||
+    Boolean(user?._id && String(reporterId) === String(user._id));
   const canClaim = ['rescuer', 'shelter', 'admin'].includes(user?.role);
+  const canRelease =
+    Boolean(assignedId) && rescue?.status !== 'resolved' && (isMine || user?.role === 'admin');
+  // Once a rescuer is working on it, only an admin can delete the case.
   const canDelete =
     user &&
     (user.role === 'admin' ||
-      rescue?.reporter?._id === user._id ||
-      rescue?.reporter === user._id);
+      (!assignedId &&
+        (rescue?.reporter?._id === user._id || rescue?.reporter === user._id)));
 
   const currentIdx = RESCUE_STATUS_STEPS.findIndex(
     (s) => s.key === rescue?.status
@@ -129,6 +150,21 @@ const RescueDetailPage = () => {
       toast.error(getFriendlyErrorMessage(error));
     } finally {
       setClaiming(false);
+    }
+  };
+
+  const handleRelease = async () => {
+    setReleasing(true);
+    try {
+      const res = await api.patch(`/rescues/${id}/release`);
+      setRescue(res.data.data.rescue);
+      setReleaseOpen(false);
+      toast.success('Case released. Another rescuer can now claim it.');
+      refreshNotifications();
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error));
+    } finally {
+      setReleasing(false);
     }
   };
 
@@ -278,6 +314,16 @@ const RescueDetailPage = () => {
               Claim Case
             </Button>
           )}
+          {canRelease && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setReleaseOpen(true)}
+              leftIcon={<UserMinus className="h-4 w-4" />}
+            >
+              Release Case
+            </Button>
+          )}
           {canDelete && (
             <Button
               variant="danger"
@@ -358,7 +404,7 @@ const RescueDetailPage = () => {
               <p className="flex items-start gap-2 text-sm font-semibold text-ink-700">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
                 <span>
-                  {rescue.location?.address}, {rescue.location?.city}
+                  {formatRescueAddress(rescue.location)}
                 </span>
               </p>
 
@@ -381,6 +427,11 @@ const RescueDetailPage = () => {
                   message={`Hi, I'm contacting you about the ${rescue.animalType} rescue you reported on PawConnect.`}
                   emailSubject="PawConnect rescue report"
                 />
+                {!viewerSeesContacts && (
+                  <p className="mt-1 text-[11px] text-ink-500">
+                    Contact details are shared with rescuers, shelters and vets only.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -417,8 +468,8 @@ const RescueDetailPage = () => {
               Rescue Status Pipeline
             </h2>
             <p className="text-xs text-ink-700">
-              Spotted {formatDate(rescue.dateTime || rescue.createdAt)} ·{' '}
-              {formatRelativeTime(rescue.updatedAt)}
+              Spotted {formatDate(rescue.dateTime || rescue.createdAt)} · last updated{' '}
+              {formatRelativeTime(rescue.updatedAt).toLowerCase()}
             </p>
           </div>
         </CardHeader>
@@ -431,6 +482,21 @@ const RescueDetailPage = () => {
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-7">
           {/* Rescuer / Vet / Shelter / Admin Status Update Panel */}
+          {claimedBySomeoneElse && user?.role === 'rescuer' && rescue.status !== 'resolved' && (
+            <Card variant="subtle">
+              <CardBody className="flex items-start gap-3">
+                <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                <p className="text-sm text-ink-700">
+                  <strong className="text-ink-900">
+                    {rescue.assignedRescuer?.name || 'Another rescuer'}
+                  </strong>{' '}
+                  is handling this case, so only they, a shelter, a vet or an admin can move it
+                  along. You can still post timeline updates.
+                </p>
+              </CardBody>
+            </Card>
+          )}
+
           {canManageStatus && rescue.status !== 'resolved' && (
             <Card variant="subtle">
               <CardHeader>
@@ -502,12 +568,48 @@ const RescueDetailPage = () => {
                     placeholder="Share sighting details, recovery progress, or transport updates..."
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      onChange={(e) => setUpdatePhoto(e.target.files?.[0] || null)}
-                      className="text-xs text-ink-700"
-                    />
+                    {/* Styled photo picker; big phone photos are made smaller automatically. */}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-bold text-ink-900 transition hover:border-brand-300">
+                        <Camera className="h-3.5 w-3.5 text-brand-600" />
+                        {updatePhoto ? 'Change photo' : 'Add photo'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const input = e.target;
+                            let file = input.files?.[0] || null;
+                            input.value = '';
+                            if (
+                              file &&
+                              file.size > 5 * 1024 * 1024 &&
+                              file.type.startsWith('image/') &&
+                              file.type !== 'image/gif'
+                            ) {
+                              try {
+                                file = await shrinkImage(file, 5);
+                              } catch {
+                                // keep it; the size check on posting explains the problem
+                              }
+                            }
+                            setUpdatePhoto(file);
+                          }}
+                        />
+                      </label>
+                      {updatePhoto && (
+                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-700">
+                          <span className="truncate">{updatePhoto.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setUpdatePhoto(null)}
+                            className="shrink-0 font-bold text-danger hover:underline"
+                          >
+                            Remove
+                          </button>
+                        </span>
+                      )}
+                    </div>
                     <Button
                       type="submit"
                       size="sm"
@@ -581,9 +683,6 @@ const RescueDetailPage = () => {
                     Medical Treatment Fund
                   </h3>
                 </div>
-                <Badge variant="accent" size="sm">
-                  Prompt 9 Integration
-                </Badge>
               </CardHeader>
               <CardBody className="space-y-3">
                 {rescue.donation.treatmentRequired && (
@@ -640,6 +739,16 @@ const RescueDetailPage = () => {
         onClose={() => setLightboxOpen(false)}
       />
 
+      <ConfirmDialog
+        isOpen={releaseOpen}
+        onClose={() => setReleaseOpen(false)}
+        onConfirm={handleRelease}
+        loading={releasing}
+        variant="info"
+        title="Release this case?"
+        message="It goes back to the unclaimed list so another rescuer can take it, and the reporter is told. Use this if you can't reach the animal."
+        confirmLabel="Release Case"
+      />
       <ConfirmDialog
         isOpen={deleteOpen}
         onClose={() => setDeleteOpen(false)}

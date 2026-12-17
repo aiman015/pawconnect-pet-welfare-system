@@ -15,6 +15,19 @@ import { apiSuccess } from '../utils/apiResponse.js';
 
 const VALID_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+// Shift dates are compared by day: a shift dated today is still upcoming.
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+const endOfToday = () => {
+  const d = new Date();
+  d.setHours(23, 59, 59, 999);
+  return d;
+};
+const MAX_SHIFT_HOURS = 24;
+
 // @desc    Get current user's volunteer profile + badge catalog
 // @route   GET /api/v1/volunteers/profile/me
 // @access  Private
@@ -124,6 +137,7 @@ export const getVolunteerHistory = asyncHandler(async (req, res) => {
     VolunteerOpportunity.find({
       volunteers: req.user._id,
       status: { $in: ['open', 'filled'] },
+      date: { $gte: startOfToday() },
     })
       .sort({ date: 1 })
       .populate('postedBy', 'name role city'),
@@ -211,7 +225,8 @@ export const getOpportunities = asyncHandler(async (req, res) => {
       .populate('volunteers', 'name avatar city role')
       .populate('completedVolunteers', 'name'),
     VolunteerOpportunity.countDocuments(filter),
-    VolunteerOpportunity.countDocuments({ status: 'open' }),
+    // Only shifts that can still be joined (today or later) count as open.
+    VolunteerOpportunity.countDocuments({ status: 'open', date: { $gte: startOfToday() } }),
   ]);
 
   return apiSuccess(
@@ -368,6 +383,11 @@ export const signupOpportunity = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Invalid opportunity ID');
   }
 
+  const target = await VolunteerOpportunity.findById(id).select('date');
+  if (target && target.date && target.date < startOfToday()) {
+    throw new ApiError(400, 'This shift has already taken place, so sign-ups are closed.');
+  }
+
   const updated = await VolunteerOpportunity.findOneAndUpdate(
     {
       _id: id,
@@ -481,6 +501,17 @@ export const withdrawOpportunity = asyncHandler(async (req, res) => {
     await updated.save();
   }
 
+  // Tell the organiser, so they can find someone else in time.
+  if (updated.postedBy.toString() !== req.user._id.toString()) {
+    await Notification.create({
+      user: updated.postedBy,
+      type: 'volunteer',
+      title: `Volunteer withdrew: ${updated.title}`,
+      message: `${req.user.name} can no longer make it (${updated.volunteers.length}/${updated.requiredVolunteers} spots filled).`,
+      link: '/volunteer',
+    });
+  }
+
   const populated = await VolunteerOpportunity.findById(updated._id)
     .populate('postedBy', 'name role city avatar')
     .populate('volunteers', 'name avatar city role')
@@ -512,11 +543,28 @@ export const completeOpportunity = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'Only the organizer or admin can mark shifts complete');
   }
 
+  // Hours can only be logged once the shift day has come.
+  if (opportunity.date && opportunity.date > endOfToday()) {
+    throw new ApiError(
+      400,
+      'This shift has not happened yet. You can mark attendance on or after the shift date.'
+    );
+  }
+
   const requestedIds = Array.isArray(req.body.volunteerIds)
     ? req.body.volunteerIds.map(String)
     : opportunity.volunteers.map((v) => v.toString());
 
-  const hoursLogged = Number(req.body.hours) || opportunity.estimatedHours || 2;
+  const rawHours =
+    req.body.hours === undefined || req.body.hours === ''
+      ? opportunity.estimatedHours || 2
+      : Number(req.body.hours);
+  if (!Number.isFinite(rawHours) || rawHours < 0.5 || rawHours > MAX_SHIFT_HOURS) {
+    throw new ApiError(422, `Hours must be between 0.5 and ${MAX_SHIFT_HOURS}.`, [
+      { field: 'hours', message: `Enter between 0.5 and ${MAX_SHIFT_HOURS} hours.` },
+    ]);
+  }
+  const hoursLogged = Math.round(rawHours * 2) / 2;
   const alreadyCompletedSet = new Set(
     opportunity.completedVolunteers.map((v) => v.toString())
   );

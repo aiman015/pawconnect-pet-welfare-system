@@ -77,22 +77,46 @@ const SEGMENT_LABELS = {
   'design-system': 'Design System',
 };
 
-const SidebarLink = ({ item, collapsed, onNavigate }) => {
+// Only ONE sidebar item is highlighted: the one that matches the current page
+// most closely. "/rescue/report" lights up "Submit Rescue Report", not also
+// "Active Rescue Cases"; "/vets?emergency=1" lights up "24/7 Vet Clinics",
+// not also "Find Vets".
+const splitTo = (to = '') => {
+  const [path, query = ''] = String(to).split('?');
+  return { path, params: new URLSearchParams(query) };
+};
+const matchScore = (item, location) => {
+  const { path, params } = splitTo(item.to);
+  const exact = location.pathname === path;
+  const inside = !item.end && path !== '/' && location.pathname.startsWith(`${path}/`);
+  if (!exact && !inside) return 0;
+  const here = new URLSearchParams(location.search);
+  const keys = [...params.keys()];
+  if (keys.some((k) => here.get(k) !== params.get(k))) return 0;
+  // exact page beats a parent page; a matching filter beats no filter
+  return path.length * 10 + (exact ? 5 : 0) + keys.length * 1000;
+};
+
+const SidebarLink = ({ item, collapsed, onNavigate, allLinks = [] }) => {
   const Icon = item.icon || LayoutDashboard;
+  const location = useLocation();
+  const myScore = matchScore(item, location);
+  const bestScore = Math.max(0, ...allLinks.map((other) => matchScore(other, location)));
+  const isActive = myScore > 0 && myScore === bestScore;
   const linkEl = (
     <NavLink
       to={item.to}
       end={item.end}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
+      className={() => {
+        return cn(
           'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition-all',
           collapsed && 'justify-center px-2',
           isActive
             ? 'bg-brand-500 text-white shadow-soft-sm'
             : 'text-ink-700 hover:bg-surface-2 hover:text-ink-900'
-        )
-      }
+        );
+      }}
     >
       <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
       {!collapsed && <span className="truncate">{item.label}</span>}
@@ -113,6 +137,7 @@ const SidebarContent = ({ user, collapsed, onNavigate, onLogout, onToggleCollaps
   const roleNav = ROLE_SIDEBAR_ITEMS[user?.role] || ROLE_SIDEBAR_ITEMS.owner;
   const usedPaths = new Set([...roleNav, ...COMMON_SIDEBAR_ITEMS].map((i) => i.to));
   const exploreNav = COMMUNITY_EXPLORE.filter((i) => !usedPaths.has(i.to));
+  const allLinks = [...roleNav, ...exploreNav, ...COMMON_SIDEBAR_ITEMS];
   const avatarUrl = resolveMediaUrl(user?.avatar);
 
   return (
@@ -172,6 +197,7 @@ const SidebarContent = ({ user, collapsed, onNavigate, onLogout, onToggleCollaps
               <SidebarLink
                 key={item.to}
                 item={item}
+                allLinks={allLinks}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
               />
@@ -191,6 +217,7 @@ const SidebarContent = ({ user, collapsed, onNavigate, onLogout, onToggleCollaps
                 <SidebarLink
                   key={item.to}
                   item={item}
+                  allLinks={allLinks}
                   collapsed={collapsed}
                   onNavigate={onNavigate}
                 />
@@ -210,6 +237,7 @@ const SidebarContent = ({ user, collapsed, onNavigate, onLogout, onToggleCollaps
               <SidebarLink
                 key={item.to}
                 item={item}
+                allLinks={allLinks}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
               />

@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ImagePlus, Trash2, UploadCloud } from 'lucide-react';
+import { Crop, ImagePlus, Trash2, UploadCloud } from 'lucide-react';
+import ImageCropper from './ImageCropper';
 import { cn } from '../../utils/cn';
 import { isValidImageFile } from '../../utils/validators';
 
 // Makes a photo smaller (longest side 1600px, JPEG) until it fits maxSizeMB.
-const shrinkImage = (file, maxSizeMB) =>
+// Exported so other photo pickers (e.g. the rescue report form) can use it too.
+export const shrinkImage = (file, maxSizeMB) =>
   new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -55,7 +57,13 @@ const FileUpload = ({
   maxSizeMB = 5,
   className = '',
   compact = false,
+  // Width / height of the saved picture (1 = square). When set, a new photo
+  // opens in the Adjust view so it can be moved and zoomed, and an "Adjust"
+  // button appears on the preview.
+  cropAspect = null,
 }) => {
+  // { src, name, revoke } while the Adjust view is open
+  const [cropSource, setCropSource] = useState(null);
   const inputId = useId();
   const inputRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
@@ -119,6 +127,27 @@ const FileUpload = ({
     }
   };
 
+  const handleCropApply = (croppedFile) => {
+    closeCropper();
+    const check = isValidImageFile(croppedFile, maxSizeMB);
+    if (!check.valid) {
+      setLocalError(check.error);
+      return;
+    }
+    onChange?.(croppedFile);
+  };
+
+  // Adjust the photo already shown (a new file or the saved one).
+  const handleAdjustClick = (event) => {
+    event.stopPropagation();
+    if (value instanceof File) {
+      openCropper(URL.createObjectURL(value), value.name, true);
+    } else if (previewUrl) {
+      const name = previewUrl.split('/').pop()?.split('?')[0] || 'photo.jpg';
+      openCropper(previewUrl, name, false);
+    }
+  };
+
   const handleClear = (event) => {
     event.stopPropagation();
     setLocalError('');
@@ -139,6 +168,21 @@ const FileUpload = ({
         </label>
       )}
 
+      {cropSource ? (
+        <div className="rounded-2xl border-2 border-brand-500/40 bg-surface-2/40 p-4">
+          <p className="mb-3 text-center text-xs font-extrabold text-ink-900">
+            Adjust your photo: drag to move it, zoom to fit, then press
+            &ldquo;Use this photo&rdquo;
+          </p>
+          <ImageCropper
+            src={cropSource.src}
+            fileName={cropSource.name}
+            aspect={cropAspect || 1}
+            onCancel={closeCropper}
+            onApply={handleCropApply}
+          />
+        </div>
+      ) : (
       <div
         role="button"
         tabIndex={0}
@@ -175,7 +219,11 @@ const FileUpload = ({
           type="file"
           accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
           className="hidden"
-          onChange={(event) => handleFile(event.target.files?.[0])}
+          onChange={(event) => {
+            handleFile(event.target.files?.[0]);
+            // Clear it so picking the same file again still works.
+            event.target.value = '';
+          }}
         />
 
         {previewUrl ? (
@@ -209,20 +257,33 @@ const FileUpload = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleClear}
-              aria-label="Remove uploaded image"
+            <div
               className={cn(
-                'inline-flex items-center gap-1 rounded-xl bg-ink-900/80 px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-danger',
-                compact
-                  ? 'absolute right-1 top-1'
-                  : 'absolute right-2.5 top-2.5'
+                'flex gap-1.5',
+                compact ? 'absolute right-1 top-1' : 'absolute right-2.5 top-2.5'
               )}
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              Remove
-            </button>
+              {cropAspect && (
+                <button
+                  type="button"
+                  onClick={handleAdjustClick}
+                  aria-label="Adjust, move or zoom the photo"
+                  className="inline-flex items-center gap-1 rounded-xl bg-ink-900/80 px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-brand-500"
+                >
+                  <Crop className="h-3.5 w-3.5" />
+                  Adjust
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleClear}
+                aria-label="Remove uploaded image"
+                className="inline-flex items-center gap-1 rounded-xl bg-ink-900/80 px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove
+              </button>
+            </div>
           </div>
         ) : (
           <div
@@ -256,6 +317,7 @@ const FileUpload = ({
           </div>
         )}
       </div>
+      )}
 
       {error && (
         <p className="mt-1.5 text-xs font-semibold text-danger">{error}</p>

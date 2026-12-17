@@ -33,6 +33,7 @@ import {
   Textarea,
 } from '../components/ui';
 import { PET_SPECIES } from '../constants/theme';
+import { shrinkImage } from '../components/ui/FileUpload';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../context/NotificationContext';
 import {
@@ -61,6 +62,13 @@ const reportSchema = z.object({
   contactEmail: z.string().trim().optional(),
 });
 
+// "Now" in the person's own time zone, in the format a datetime-local box needs.
+// (toISOString() would give UTC, 5 hours behind Pakistan time.)
+const localDateTimeInputValue = (date = new Date()) => {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+};
+
 const RescueReportPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -88,7 +96,7 @@ const RescueReportPage = () => {
       urgency: 'high',
       city: user?.city || 'Islamabad',
       address: '',
-      dateTime: new Date().toISOString().slice(0, 16),
+      dateTime: localDateTimeInputValue(),
       description: '',
       contactName: user?.name || '',
       contactPhone: user?.phone || '',
@@ -125,8 +133,12 @@ const RescueReportPage = () => {
     );
   };
 
-  const handleAddPhotos = (e) => {
-    const files = Array.from(e.target.files || []);
+  // Big phone photos (often 6–12 MB) are made smaller here instead of being
+  // refused, the same way the pet photo upload works.
+  const handleAddPhotos = async (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    input.value = '';
     if (files.length === 0) return;
 
     setPhotoError('');
@@ -136,17 +148,32 @@ const RescueReportPage = () => {
     }
 
     const validEntries = [];
-    for (const file of files) {
+    for (const original of files) {
+      let file = original;
+      if (
+        file.size > 5 * 1024 * 1024 &&
+        file.type.startsWith('image/') &&
+        file.type !== 'image/gif'
+      ) {
+        try {
+          file = await shrinkImage(file, 5);
+        } catch {
+          // keep the original; the check below explains the problem
+        }
+      }
       const check = isValidImageFile(file, 5);
       if (!check.valid) {
-        setPhotoError(check.error);
+        setPhotoError(
+          original.type === '' || /heic|heif/i.test(original.type || original.name)
+            ? 'This photo format is not supported. Please choose a JPG or PNG photo.'
+            : check.error
+        );
         return;
       }
       validEntries.push({ file, preview: URL.createObjectURL(file) });
     }
 
     setPhotos((prev) => [...prev, ...validEntries]);
-    e.target.value = '';
   };
 
   const removePhoto = (index) => {

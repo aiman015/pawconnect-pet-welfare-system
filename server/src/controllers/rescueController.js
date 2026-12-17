@@ -13,6 +13,47 @@ const ensureValidId = (id, label = 'rescue case identifier') => {
   }
 };
 
+const RESPONDER_ROLES = ['rescuer', 'shelter', 'vet', 'admin'];
+const idOf = (v) => (v && v._id ? v._id : v)?.toString?.() || '';
+
+// Phone numbers and emails are only shown to people who need them to help:
+// responders (rescuer / shelter / vet / admin), the reporter, and the
+// assigned rescuer. Everyone else, including visitors who aren't logged in,
+// sees the case without private contact details.
+const canSeeContacts = (rescue, user) => {
+  if (!user) return false;
+  const me = user._id.toString();
+  return (
+    RESPONDER_ROLES.includes(user.role) ||
+    idOf(rescue.reporter) === me ||
+    idOf(rescue.assignedRescuer) === me
+  );
+};
+
+const sanitizeForViewer = (doc, user) => {
+  const rescue = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  if (canSeeContacts(rescue, user)) return rescue;
+  if (rescue.reporterContact) {
+    rescue.reporterContact = { name: rescue.reporterContact.name || '' };
+  }
+  ['reporter', 'assignedRescuer'].forEach((key) => {
+    if (rescue[key] && typeof rescue[key] === 'object') {
+      const { phone: _phone, email: _email, ...rest } = rescue[key];
+      rescue[key] = rest;
+    }
+  });
+  return rescue;
+};
+
+// Who may move a case along the pipeline: admins, shelters and vets (the
+// animal is often in their care), the assigned rescuer, or any rescuer when
+// nobody has claimed the case yet (they become its rescuer).
+const canMoveStatus = (rescue, user) => {
+  if (['admin', 'shelter', 'vet'].includes(user.role)) return true;
+  if (user.role !== 'rescuer') return false;
+  return !rescue.assignedRescuer || idOf(rescue.assignedRescuer) === user._id.toString();
+};
+
 const parseMaybeJson = (val, fallback = null) => {
   if (val === undefined || val === null) return fallback;
   if (typeof val === 'object') return val;
@@ -86,14 +127,23 @@ export const createRescueCase = asyncHandler(async (req, res) => {
     ],
   });
 
-  // Notify active rescuers and shelters
-  const responders = await User.find({
+  // Alert rescuers and shelters in the same city first. Only if nobody is
+  // registered there, fall back to responders elsewhere.
+  const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const responderBase = {
     role: { $in: ['rescuer', 'shelter'] },
     isActive: true,
     _id: { $ne: req.user._id },
+  };
+  let responders = await User.find({
+    ...responderBase,
+    city: new RegExp(`^${escapeRegex(rescueCase.location.city.trim())}$`, 'i'),
   })
     .select('_id')
-    .limit(25);
+    .limit(100);
+  if (responders.length === 0) {
+    responders = await User.find(responderBase).select('_id').limit(25);
+  }
 
   const severity =
     rescueCase.urgency === 'critical' || rescueCase.urgency === 'high'
@@ -236,7 +286,7 @@ export const getRescueCases = asyncHandler(async (req, res) => {
   return apiSuccess(
     res,
     {
-      rescues: cases,
+      rescues: cases.map((c) => sanitizeForViewer(c, req.user)),
       pagination: {
         total,
         page: pageNum,
@@ -261,9 +311,18 @@ export const getRescueCaseById = asyncHandler(async (req, res) => {
     throw new ApiError(404, 'Rescue case not found.');
   }
 
+  // Cases waiting for admin approval are only visible to the reporter and admins.
+  const viewer = req.user;
+  if (
+    !rescueCase.isApproved &&
+    !(viewer && (viewer.role === 'admin' || idOf(rescueCase.reporter) === viewer._id.toString()))
+  ) {
+    throw new ApiError(404, 'Rescue case not found.');
+  }
+
   return apiSuccess(
     res,
-    { rescue: rescueCase },
+    { rescue: sanitizeForViewer(rescueCase, viewer) },
     'Rescue case fetched successfully.'
   );
 });
@@ -345,14 +404,11 @@ export const updateRescueStatus = asyncHandler(async (req, res) => {
     );
   }
 
-  const isAuthorisedForUpdate =
-    req.user.role === 'admin' ||
-    ['rescuer', 'shelter', 'vet'].includes(req.user.role) ||
-    rescueCase.reporter.toString() === req.user._id.toString() ||
-    rescueCase.assignedRescuer?.toString() === req.user._id.toString();
-
-  if (!isAuthorisedForUpdate) {
-    throw new ApiError(403, 'You do not have permission to post updates on this rescue case.');
+  if (!canMoveStatus(rescueCase, req.user)) {
+    throw new ApiError(
+      403,
+      'Another rescuer is handling this case. Only they, a shelter, a vet or an admin can change its status.'
+    );
   }
 
   let photoUrl = '';
@@ -430,6 +486,24 @@ export const assignRescuer = asyncHandler(async (req, res) => {
 
   if (rescueCase.status === 'resolved') {
     throw new ApiError(400, 'This rescue case is already resolved.');
+  }
+
+  const me = req.user._id.toString();
+  if (idOf(rescueCase.assignedRescuer) === me) {
+    throw new ApiError(409, 'You have already claimed this case.');
+  }
+  if (rescueCase.assignedRescuer && req.user.role !== 'admin') {
+    throw new ApiError(409, 'Another rescuer has already claimed this case.');
+  }
+  if (!rescueCase.assignedRescuer) {
+    // Only one person can win if two rescuers press "Claim" at the same moment.
+    const claimed = await RescueCase.updateOne(
+      { _id: rescueCase._id, assignedRescuer: null },
+      { $set: { assignedRescuer: req.user._id } }
+    );
+    if (claimed.modifiedCount === 0) {
+      throw new ApiError(409, 'Another rescuer has just claimed this case.');
+    }
   }
 
   rescueCase.assignedRescuer = req.user._id;
@@ -543,6 +617,68 @@ export const addRescueUpdate = asyncHandler(async (req, res) => {
   );
 });
 
+// @desc    Hand a claimed case back so another rescuer can take it
+// @route   PATCH /api/v1/rescues/:id/release
+// @access  Private (the assigned rescuer, or an admin)
+export const releaseRescueCase = asyncHandler(async (req, res) => {
+  ensureValidId(req.params.id);
+  const rescueCase = await RescueCase.findById(req.params.id);
+  if (!rescueCase) {
+    throw new ApiError(404, 'Rescue case not found.');
+  }
+  if (rescueCase.status === 'resolved') {
+    throw new ApiError(400, 'This rescue case is already resolved.');
+  }
+  const isAssigned = idOf(rescueCase.assignedRescuer) === req.user._id.toString();
+  if (!isAssigned && req.user.role !== 'admin') {
+    throw new ApiError(403, 'Only the rescuer handling this case can release it.');
+  }
+
+  const reason = String(req.body.reason || '').trim().slice(0, 300);
+  const note = `${req.user.name} released this case${reason ? `: ${reason}` : '.'} It is open for another rescuer.`;
+
+  rescueCase.assignedRescuer = undefined;
+  // A case nobody has reached yet goes back to "reported"; later steps keep
+  // their status (the animal may already be at a clinic).
+  if (rescueCase.status === 'rescuer-assigned') {
+    rescueCase.status = 'reported';
+  }
+  rescueCase.statusHistory.push({
+    status: rescueCase.status,
+    note,
+    updatedBy: req.user._id,
+    updatedByName: req.user.name,
+    at: new Date(),
+  });
+  rescueCase.updates.unshift({
+    text: note,
+    author: req.user._id,
+    authorName: req.user.name,
+    authorRole: req.user.role,
+    createdAt: new Date(),
+  });
+  await rescueCase.save();
+
+  if (rescueCase.reporter.toString() !== req.user._id.toString()) {
+    await Notification.create({
+      user: rescueCase.reporter,
+      type: 'rescue',
+      severity: 'info',
+      title: `Your ${rescueCase.animalType} report needs a new rescuer`,
+      message: note,
+      link: `/rescue/${rescueCase._id}`,
+      relatedId: rescueCase._id,
+    });
+  }
+
+  const populated = await RescueCase.findById(rescueCase._id)
+    .populate('reporter', 'name role phone email')
+    .populate('assignedRescuer', 'name role phone email')
+    .populate('assignedClinic', 'name city area address phone');
+
+  return apiSuccess(res, { rescue: populated }, 'Case released for another rescuer.');
+});
+
 export const deleteRescueCase = asyncHandler(async (req, res) => {
   ensureValidId(req.params.id);
   const rescueCase = await RescueCase.findById(req.params.id);
@@ -554,6 +690,12 @@ export const deleteRescueCase = asyncHandler(async (req, res) => {
   const isAdmin = req.user.role === 'admin';
   if (!isOwner && !isAdmin) {
     throw new ApiError(403, 'You do not have permission to delete this rescue case.');
+  }
+  if (!isAdmin && rescueCase.assignedRescuer) {
+    throw new ApiError(
+      409,
+      'A rescuer is already working on this case, so it can no longer be deleted. Post an update instead, or ask an admin.'
+    );
   }
 
   await RescueCase.deleteOne({ _id: rescueCase._id });

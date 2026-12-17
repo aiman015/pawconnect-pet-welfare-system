@@ -44,6 +44,11 @@ import { getFriendlyErrorMessage } from '../utils/validators';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+// A shift dated today still counts as upcoming.
+const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0));
+const endOfToday = () => new Date(new Date().setHours(23, 59, 59, 999));
+const isPastShift = (op) => Boolean(op?.date && new Date(op.date) < startOfToday());
+
 const BADGE_ICONS = {
   sparkles: Sparkles,
   shield: ShieldCheck,
@@ -83,6 +88,15 @@ const VolunteerPage = () => {
   const [cityFilter, setCityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  // Past shifts are hidden unless asked for (they can't be joined any more).
+  const [showPast, setShowPast] = useState(false);
+  // Organizer's own shifts are loaded on their own, so past shifts that still
+  // need attendance marked don't disappear with the "upcoming only" filter.
+  const [managedOps, setManagedOps] = useState([]);
+  // Attendance form: which shift is open, who attended, and the hours.
+  const [attendanceFor, setAttendanceFor] = useState(null);
+  const [attendees, setAttendees] = useState([]);
+  const [attendanceHours, setAttendanceHours] = useState('');
 
   const [actionId, setActionId] = useState(null);
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -112,6 +126,7 @@ const VolunteerPage = () => {
           city: cityFilter,
           status: statusFilter,
           search: search.trim() || undefined,
+          dateFrom: showPast ? undefined : startOfToday().toISOString(),
           limit: 30,
         },
       });
@@ -122,7 +137,23 @@ const VolunteerPage = () => {
     } finally {
       setLoadingOps(false);
     }
-  }, [typeFilter, cityFilter, statusFilter, search]);
+  }, [typeFilter, cityFilter, statusFilter, search, showPast]);
+
+  const fetchManagedOps = useCallback(async () => {
+    if (!isAuthenticated || !canPostOpportunity) return;
+    try {
+      const { data } = await api.get('/volunteers/opportunities', {
+        params: { ...(user?.role === 'admin' ? {} : { mine: 'true' }), limit: 50 },
+      });
+      setManagedOps(data.data.opportunities || []);
+    } catch {
+      // the organizer tab just stays as it was
+    }
+  }, [isAuthenticated, canPostOpportunity, user?.role]);
+
+  useEffect(() => {
+    fetchManagedOps();
+  }, [fetchManagedOps]);
 
   const fetchPersonalVolunteerData = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -176,7 +207,7 @@ const VolunteerPage = () => {
         `/volunteers/opportunities/${opId}/signup`
       );
       toast.success(data.message || 'Signed up to volunteer!');
-      await Promise.all([fetchOpportunities(), fetchPersonalVolunteerData()]);
+      await Promise.all([fetchOpportunities(), fetchPersonalVolunteerData(), fetchManagedOps()]);
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err));
     } finally {
@@ -191,7 +222,7 @@ const VolunteerPage = () => {
         `/volunteers/opportunities/${opId}/withdraw`
       );
       toast.success(data.message || 'Withdrawn from opportunity');
-      await Promise.all([fetchOpportunities(), fetchPersonalVolunteerData()]);
+      await Promise.all([fetchOpportunities(), fetchPersonalVolunteerData(), fetchManagedOps()]);
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err));
     } finally {
@@ -199,15 +230,31 @@ const VolunteerPage = () => {
     }
   };
 
+  const openAttendance = (op) => {
+    const done = new Set((op.completedVolunteers || []).map((v) => String(v._id || v)));
+    setAttendanceFor(op._id);
+    setAttendees(
+      (op.volunteers || []).map((v) => String(v._id || v)).filter((vid) => !done.has(vid))
+    );
+    setAttendanceHours(String(op.estimatedHours || 2));
+  };
+
+  // Only the volunteers ticked as "attended" get hours and badges.
   const handleMarkCompleted = async (opId) => {
+    const hours = Number(attendanceHours);
+    if (!Number.isFinite(hours) || hours < 0.5 || hours > 24) {
+      toast.error('Hours must be between 0.5 and 24.');
+      return;
+    }
     setActionId(opId);
     try {
       const { data } = await api.patch(
         `/volunteers/opportunities/${opId}/complete`,
-        { markOpportunityCompleted: true }
+        { markOpportunityCompleted: true, volunteerIds: attendees, hours }
       );
+      setAttendanceFor(null);
       toast.success(data.message || 'Shift marked completed!');
-      await Promise.all([fetchOpportunities(), fetchPersonalVolunteerData()]);
+      await Promise.all([fetchOpportunities(), fetchPersonalVolunteerData(), fetchManagedOps()]);
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err));
     } finally {
@@ -262,12 +309,7 @@ const VolunteerPage = () => {
     }
   };
 
-  const myManagedOps = opportunities.filter(
-    (op) =>
-      op.postedBy?._id === user?._id ||
-      op.postedBy === user?._id ||
-      user?.role === 'admin'
-  );
+  const myManagedOps = managedOps;
 
   const tabs = [
     { id: 'opportunities', label: `Open Opportunities (${openCount})` },
@@ -319,8 +361,7 @@ const VolunteerPage = () => {
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               {canPostOpportunity && (
-                <Button onClick={() => setPostModalOpen(true)}>
-                  <Plus className="h-4 w-4" />
+                <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setPostModalOpen(true)}>
                   Post Volunteer Opportunity
                 </Button>
               )}
@@ -402,6 +443,15 @@ const VolunteerPage = () => {
               onChange={(e) => setStatusFilter(e.target.value)}
             />
           </div>
+          <label className="-mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-700">
+            <input
+              type="checkbox"
+              checked={showPast}
+              onChange={(e) => setShowPast(e.target.checked)}
+              className="h-4 w-4 rounded border-line accent-brand-500"
+            />
+            Show past shifts too
+          </label>
 
           {loadingOps ? (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -413,8 +463,16 @@ const VolunteerPage = () => {
             <ErrorState message={opsError} onRetry={fetchOpportunities} />
           ) : opportunities.length === 0 ? (
             <EmptyState
-              title="No volunteer opportunities match these filters"
-              description="Try switching city or activity type filters to see more ways you can help."
+              title={
+                showPast
+                  ? 'No volunteer opportunities match these filters'
+                  : 'No upcoming shifts match these filters'
+              }
+              description={
+                showPast
+                  ? 'Try switching city or activity type filters to see more ways you can help.'
+                  : 'Past shifts are hidden. Tick "Show past shifts too" to see them, or try other filters.'
+              }
               action={
                 <Button
                   variant="outline"
@@ -423,6 +481,7 @@ const VolunteerPage = () => {
                     setCityFilter('all');
                     setStatusFilter('all');
                     setSearch('');
+                    setShowPast(false);
                   }}
                 >
                   Clear Filters
@@ -450,6 +509,7 @@ const VolunteerPage = () => {
                     )
                 );
                 const urg = URGENCY_BADGE[op.urgency] || URGENCY_BADGE.medium;
+                const past = isPastShift(op);
 
                 return (
                   <Card
@@ -475,7 +535,7 @@ const VolunteerPage = () => {
 
                         <div className="space-y-1.5 rounded-2xl bg-surface-2/50 p-3 text-xs text-ink-700">
                           <div className="flex items-center gap-2">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 bg-brand-500" />
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-500" />
                             <span>
                               {op.location?.city}
                               {op.location?.area
@@ -484,10 +544,10 @@ const VolunteerPage = () => {
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <Calendar className="h-3.5 w-3.5 shrink-0 bg-brand-700" />
+                            <Calendar className="h-3.5 w-3.5 shrink-0 text-brand-700" />
                             <span>{formatDate(op.date)}</span>
                             <span>•</span>
-                            <Clock className="h-3.5 w-3.5 shrink-0 bg-accent-500" />
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-accent-600" />
                             <span>~{op.estimatedHours || 2} hrs</span>
                           </div>
                           {op.postedBy?.name && (
@@ -514,25 +574,27 @@ const VolunteerPage = () => {
                           </div>
                         ) : isJoined ? (
                           <Button
+                            leftIcon={<UserMinus className="h-4 w-4" />}
                             variant="outline"
                             className="w-full border-danger/35 text-danger hover:bg-danger/10"
                             loading={actionId === op._id}
-                            disabled={op.status === 'completed'}
+                            disabled={op.status === 'completed' || past}
                             onClick={() => handleWithdraw(op._id)}
                           >
-                            <UserMinus className="h-4 w-4" />
                             Withdraw Signup
                           </Button>
                         ) : (
                           <Button
+                            leftIcon={<UserCheck className="h-4 w-4" />}
                             className="w-full"
-                            disabled={op.status !== 'open' || spotsLeft === 0}
+                            disabled={past || op.status !== 'open' || spotsLeft === 0}
                             loading={actionId === op._id}
                             onClick={() => handleSignup(op._id)}
                           >
-                            <UserCheck className="h-4 w-4" />
                             {op.status === 'completed'
                               ? 'Shift Completed'
+                              : past
+                              ? 'Shift date has passed'
                               : spotsLeft === 0 || op.status === 'filled'
                               ? 'Spots Filled'
                               : `Sign Up (${spotsLeft} left)`}
@@ -882,18 +944,96 @@ const VolunteerPage = () => {
                   </div>
 
                   <div className="flex flex-wrap gap-2 shrink-0">
-                    {op.status !== 'completed' && (
+                    {op.status !== 'completed' &&
+                      attendanceFor !== op._id &&
+                      (op.date && new Date(op.date) > endOfToday() ? (
+                        <Button size="sm" variant="outline" disabled leftIcon={<Calendar className="h-4 w-4" />}>
+                          Mark attendance from {formatDate(op.date)}
+                        </Button>
+                      ) : (
+                        <Button
+                          leftIcon={<CheckCircle2 className="h-4 w-4" />}
+                          size="sm"
+                          disabled={!op.volunteers?.length}
+                          onClick={() => openAttendance(op)}
+                        >
+                          Mark Attendance & Award Hours
+                        </Button>
+                      ))}
+                  </div>
+                </CardBody>
+                {attendanceFor === op._id && (
+                  <div className="space-y-3 border-t border-line px-5 pb-5 pt-4">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-ink-500">
+                      Who came to this shift?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {(op.volunteers || [])
+                        .filter(
+                          (v) =>
+                            !(op.completedVolunteers || []).some(
+                              (c) => String(c._id || c) === String(v._id || v)
+                            )
+                        )
+                        .map((v) => {
+                          const vid = String(v._id || v);
+                          const checked = attendees.includes(vid);
+                          return (
+                            <label
+                              key={vid}
+                              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+                                checked
+                                  ? 'border-brand-300 bg-brand-50 text-ink-900'
+                                  : 'border-line text-ink-500'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setAttendees((prev) =>
+                                    prev.includes(vid)
+                                      ? prev.filter((x) => x !== vid)
+                                      : [...prev, vid]
+                                  )
+                                }
+                                className="h-4 w-4 accent-brand-500"
+                              />
+                              {v.name || 'Volunteer'}
+                            </label>
+                          );
+                        })}
+                    </div>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <label className="text-xs font-bold text-ink-900">
+                        Hours each
+                        <input
+                          type="number"
+                          min="0.5"
+                          max="24"
+                          step="0.5"
+                          value={attendanceHours}
+                          onChange={(e) => setAttendanceHours(e.target.value)}
+                          className="ml-2 w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm"
+                        />
+                      </label>
                       <Button
                         size="sm"
                         loading={actionId === op._id}
+                        disabled={attendees.length === 0}
                         onClick={() => handleMarkCompleted(op._id)}
                       >
-                        <CheckCircle2 className="h-4 w-4" />
-                        Mark Completed & Award Badges
+                        Confirm {attendees.length} attended
                       </Button>
-                    )}
+                      <Button size="sm" variant="outline" onClick={() => setAttendanceFor(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-ink-500">
+                      Unticked volunteers don&apos;t get hours or badges. The shift is then closed.
+                    </p>
                   </div>
-                </CardBody>
+                )}
               </Card>
             ))
           )}
@@ -903,7 +1043,10 @@ const VolunteerPage = () => {
       <VolunteerOpportunityModal
         isOpen={postModalOpen}
         onClose={() => setPostModalOpen(false)}
-        onCreated={() => fetchOpportunities()}
+        onCreated={() => {
+          fetchOpportunities();
+          fetchManagedOps();
+        }}
       />
     </PageTransition>
   );
