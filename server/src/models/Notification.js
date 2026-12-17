@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
   'adoption',
   'donation',
   'volunteer',
+  'report',
   'system',
 ];
 
