@@ -315,8 +315,7 @@ const AdminDashboardPage = () => {
               pipelines, resolve content flags, and audit every administrative action.
             </p>
           </div>
-          <Button variant="secondary" size="sm" onClick={fetchAdminStats}>
-            <Activity className="h-4 w-4" />
+          <Button variant="secondary" size="sm" onClick={fetchAdminStats} leftIcon={<Activity className="h-4 w-4" />}>
             Refresh Analytics
           </Button>
         </div>

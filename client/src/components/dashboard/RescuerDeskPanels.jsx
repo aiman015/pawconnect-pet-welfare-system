@@ -59,11 +59,21 @@ const PhotoTag = ({ children, danger = false, pulse = false }) => (
 );
 
 // Number that counts up from 0 when the dashboard opens.
+// Counts up to a number. Also handles text like "Rs. 33,000", "75%" or "12h":
+// the number part animates and the "Rs. " / "%" / "h" stays around it.
+const splitCount = (value) => {
+  if (typeof value === 'number') return { prefix: '', target: value, suffix: '', plain: null };
+  const m = String(value ?? '').match(/^(Rs\.\s*)?([\d,]+(?:\.\d+)?)(%|h)?$/i);
+  if (!m) return { prefix: '', target: 0, suffix: '', plain: String(value ?? '') };
+  return { prefix: m[1] || '', target: Number(m[2].replace(/,/g, '')), suffix: m[3] || '', plain: null };
+};
+
 const CountUp = ({ value }) => {
   const reduce = useReducedMotion();
-  const target = Number(value) || 0;
+  const { prefix, target, suffix, plain } = splitCount(value);
   const [shown, setShown] = useState(reduce ? target : 0);
   useEffect(() => {
+    if (plain !== null) return undefined;
     if (reduce) {
       setShown(target);
       return undefined;
@@ -74,8 +84,15 @@ const CountUp = ({ value }) => {
       onUpdate: (v) => setShown(Math.round(v)),
     });
     return () => controls.stop();
-  }, [target, reduce]);
-  return <>{shown}</>;
+  }, [target, reduce, plain]);
+  if (plain !== null) return <>{plain}</>;
+  return (
+    <>
+      {prefix}
+      {shown.toLocaleString('en-PK')}
+      {suffix}
+    </>
+  );
 };
 
 const rise = (i = 0) => ({
@@ -89,17 +106,24 @@ export const RescueStatTile = ({ stat, index = 0 }) => (
   <motion.div
     {...rise(index)}
     whileHover={{ y: -4 }}
-    className="group flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-shadow hover:shadow-soft-lg"
+    className="group relative flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-sm transition-shadow hover:shadow-soft-lg sm:p-5"
   >
     <div className="min-w-0">
-      <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-500">{stat.label}</p>
-      <p className="mt-1 font-display text-4xl font-bold text-ink-900">
+      <p className="pr-12 text-[10px] font-extrabold uppercase leading-tight tracking-wider text-ink-500 sm:pr-0 sm:text-[11px]">
+        {stat.label}
+      </p>
+      <p
+        className={`mt-1 whitespace-nowrap font-display font-bold text-ink-900 ${
+          String(stat.value).length > 6 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
+        }`}
+      >
         <CountUp value={stat.value} />
       </p>
-      <p className="mt-1 truncate text-xs text-ink-500">{stat.note}</p>
+      <p className="mt-1 line-clamp-2 text-[11px] text-ink-500 sm:truncate sm:text-xs">{stat.note}</p>
     </div>
     {stat.image && (
-      <div className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-2xl">
+      // Small corner photo on phones, full square photo from tablet size up.
+      <div className="absolute right-3 top-3 h-10 w-10 overflow-hidden rounded-xl sm:relative sm:right-auto sm:top-auto sm:h-[72px] sm:w-[72px] sm:shrink-0 sm:rounded-2xl">
         <FillPhoto photo={{ src: stat.image, position: '50% 50%' }} alt="" />
       </div>
     )}
@@ -237,7 +261,7 @@ export const HelpingCasesPanel = ({ cases = [], busyId = '', onAdvance }) => (
           description="Claim an unclaimed report and it will show up here."
         />
       ) : (
-        <div className="grid min-w-0 flex-1 auto-rows-fr gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 min-w-0 flex-1 auto-rows-fr gap-4 sm:grid-cols-2">
           <AnimatePresence initial={false}>
             {cases.map((rc, i) => {
               const idx = RESCUE_STATUS_STEPS.findIndex((s) => s.key === rc.status);

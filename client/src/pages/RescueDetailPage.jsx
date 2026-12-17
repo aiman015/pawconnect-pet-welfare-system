@@ -301,6 +301,7 @@ const RescueDetailPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <ReportContentButton
             targetType="rescue"
+            ownerId={rescue.reporter}
             targetId={rescue._id}
             targetTitle={`${rescue.animalType} rescue (${rescue.location?.city || ''})`}
           />

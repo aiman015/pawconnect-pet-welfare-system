@@ -69,3 +69,11 @@ export const personInitials = (name = '', fallback = 'PC') => {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
 };
+
+/** True when an "active" campaign's deadline day is already over (it can no longer take donations). */
+export const isCampaignPastDeadline = (campaign) => {
+  if (!campaign?.deadline) return false;
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  return new Date(campaign.deadline) < todayStart;
+};

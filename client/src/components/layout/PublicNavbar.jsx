@@ -93,6 +93,7 @@ const PublicNavbar = () => {
             {isAuthenticated ? (
               <Button
                 size="sm"
+                className="hidden sm:inline-flex"
                 onClick={() => navigate(dashTarget)}
                 leftIcon={<LayoutDashboard className="h-4 w-4" />}
               >

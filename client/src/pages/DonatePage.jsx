@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -34,7 +34,7 @@ import DonateModal from '../components/donate/DonateModal';
 import CampaignFormModal from '../components/donate/CampaignFormModal';
 import { IMAGES } from '../constants/images';
 import { resolveMediaUrl } from '../utils/media';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, isCampaignPastDeadline } from '../utils/formatters';
 import { getFriendlyErrorMessage } from '../utils/validators';
 
 const CATEGORY_TABS = [
@@ -57,6 +57,7 @@ const STATUS_BADGE = {
   active: { label: 'Active Fundraiser', variant: 'brand' },
   completed: { label: 'Goal Reached', variant: 'success' },
   closed: { label: 'Closed', variant: 'subtle' },
+  expired: { label: 'Deadline passed', variant: 'subtle' },
 };
 
 const DonatePage = () => {
@@ -75,7 +76,21 @@ const DonatePage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  // ?category=monthly-sponsorship (the "Sponsored Pets" link) opens on that cause.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCategory = searchParams.get('category');
+  const validCategory = (c) => CATEGORY_TABS.some((t) => t.value === c);
+  const [categoryFilter, setCategoryFilterState] = useState(validCategory(urlCategory) ? urlCategory : 'all');
+  useEffect(() => {
+    setCategoryFilterState(validCategory(urlCategory) ? urlCategory : 'all');
+  }, [urlCategory]);
+  const setCategoryFilter = (value) => {
+    setCategoryFilterState(value);
+    const next = new URLSearchParams(searchParams);
+    if (value === 'all') next.delete('category');
+    else next.set('category', value);
+    setSearchParams(next, { replace: true });
+  };
   const [statusTab, setStatusTab] = useState('all');
   const [sortBy, setSortBy] = useState('urgency');
   const [search, setSearch] = useState('');
@@ -157,23 +172,20 @@ const DonatePage = () => {
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               {canCreateCampaign && (
-                <Button onClick={() => setCreateModalOpen(true)}>
-                  <Plus className="h-4 w-4" />
+                <Button onClick={() => setCreateModalOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
                   Launch Fundraising Campaign
                 </Button>
               )}
               {isAuthenticated && (
                 <Link to="/donations/history">
-                  <Button variant="outline">
-                    <History className="h-4 w-4" />
+                  <Button variant="outline" leftIcon={<History className="h-4 w-4" />}>
                     My Donation History
                   </Button>
                 </Link>
               )}
               <Link to="/rescue">
-                <Button variant="ghost">
+                <Button variant="ghost" rightIcon={<ArrowRight className="h-4 w-4" />}>
                   View Rescue Map
-                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
             </div>
@@ -257,7 +269,7 @@ const DonatePage = () => {
               />
             </div>
 
-            <div className="w-48">
+            <div className="w-full sm:w-56">
               <Select
                 options={SORT_OPTIONS}
                 value={sortBy}
@@ -278,7 +290,7 @@ const DonatePage = () => {
                 onClick={() => setCategoryFilter(cat.value)}
                 className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all ${
                   active
-                    ? 'text-brand-500 text-brand-500 text-white shadow-xs'
+                    ? 'border-brand-500 bg-brand-500 text-white shadow-xs'
                     : 'border-ink-700/15 bg-surface text-ink-700 hover:bg-brand-500/40 hover:text-ink-900'
                 }`}
               >
@@ -322,9 +334,11 @@ const DonatePage = () => {
               0,
               (camp.targetAmount || 0) - (camp.collectedAmount || 0)
             );
-            const statusCfg =
-              STATUS_BADGE[camp.status] || STATUS_BADGE.active;
-            const canDonate = camp.status === 'active';
+            const expired = camp.status === 'active' && isCampaignPastDeadline(camp);
+            const statusCfg = expired
+              ? STATUS_BADGE.expired
+              : STATUS_BADGE[camp.status] || STATUS_BADGE.active;
+            const canDonate = camp.status === 'active' && !expired;
 
             return (
               <motion.div
@@ -413,9 +427,15 @@ const DonatePage = () => {
                           disabled={!canDonate}
                           variant={canDonate ? 'primary' : 'outline'}
                           onClick={() => setDonateTarget(camp)}
+                          leftIcon={<HeartHandshake className="h-4 w-4" />}
                         >
-                          <HeartHandshake className="h-4 w-4" />
-                          {canDonate ? 'Donate Now' : 'Goal Reached'}
+                          {canDonate
+                            ? 'Donate Now'
+                            : camp.status === 'completed'
+                            ? 'Goal Reached'
+                            : expired
+                            ? 'Deadline passed'
+                            : 'Closed'}
                         </Button>
                         <Link to={`/donate/${camp._id}`}>
                           <Button variant="outline">Details</Button>

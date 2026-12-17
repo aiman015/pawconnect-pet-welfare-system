@@ -81,8 +81,7 @@ const DonationHistoryPage = () => {
             <ShieldAlert className="mr-1 h-3.5 w-3.5" />
             Demo Receipts Only
           </Badge>
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" />
+          <Button variant="outline" size="sm" onClick={() => window.print()} leftIcon={<Printer className="h-4 w-4" />}>
             Print Statement
           </Button>
         </div>

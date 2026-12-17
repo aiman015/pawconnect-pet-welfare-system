@@ -553,8 +553,9 @@ const AppShell = ({ showFooter = false }) => {
                     className="flex items-center gap-2 rounded-xl border border-line bg-surface p-1 pr-2.5 shadow-soft-xs transition hover:border-brand-300"
                   >
                     <Avatar src={avatarUrl} name={user?.name} size="xs" />
-                    <span className="hidden max-w-[90px] truncate text-xs font-bold text-ink-900 md:inline">
-                      {displayFirstName(user?.name, '')}
+                    <span className="hidden max-w-[140px] truncate text-xs font-bold text-ink-900 md:inline">
+                      {/* Organisations show their full name ("Warm Paws Sanctuary"), people their first name. */}
+                      {user?.role === 'shelter' ? user?.name : displayFirstName(user?.name, '')}
                     </span>
                   </button>
                 }

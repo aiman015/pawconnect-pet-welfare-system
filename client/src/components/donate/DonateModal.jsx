@@ -212,7 +212,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
       title={
         receipt
           ? 'Simulated Donation Receipt'
-          : `Support ${campaign.petName}`
+          : `Support ${campaign.petName || 'this campaign'}`
       }
       subtitle={
         receipt
@@ -230,10 +230,10 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
               Simulated Payment Successful (Demo)
             </Badge>
             <h3 className="font-display text-2xl font-bold text-ink-900">
-              Thank you for helping {campaign.petName}!
+              Thank you for helping {campaign.petName || 'this campaign'}!
             </h3>
             <p className="mt-1 text-sm text-ink-700">
-              Your kind pledge brings {campaign.petName} closer to full recovery.
+              Your kind pledge brings {campaign.petName || 'this campaign'} closer to its goal.
             </p>
           </div>
 
@@ -471,8 +471,8 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
                 variant="outline"
                 size="sm"
                 onClick={handleAddSupply}
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
               >
-                <Plus className="h-3.5 w-3.5" />
                 Add
               </Button>
             </div>
@@ -522,7 +522,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
           <Textarea
             label="Encouragement Note (Optional)"
             rows={2}
-            placeholder={`Write a warm message for ${campaign.petName} and the rescuers...`}
+            placeholder={`Write a warm message for ${campaign.petName || 'the animals'} and the rescuers...`}
             error={errors.message?.message}
             {...register('message')}
           />
@@ -586,8 +586,7 @@ const DonateModal = ({ isOpen, onClose, campaign, onSuccess }) => {
               <Button type="button" variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" loading={isSubmitting}>
-                <HeartHandshake className="h-4 w-4" />
+              <Button type="submit" loading={isSubmitting} leftIcon={<HeartHandshake className="h-4 w-4" />}>
                 Complete Simulated Donation
               </Button>
             </div>

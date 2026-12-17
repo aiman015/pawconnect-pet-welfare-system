@@ -82,8 +82,7 @@ const NotificationsPage = () => {
             {unreadCount} unread
           </Badge>
           {unreadCount > 0 && (
-            <Button size="sm" variant="outline" onClick={markAllAsRead}>
-              <CheckCheck className="h-4 w-4" />
+            <Button size="sm" variant="outline" onClick={markAllAsRead} leftIcon={<CheckCheck className="h-4 w-4" />}>
               Mark All Read
             </Button>
           )}
@@ -184,9 +183,9 @@ const NotificationsPage = () => {
                           if (!n.isRead) markAsRead(n._id);
                           navigate(n.link);
                         }}
+                        rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
                       >
                         Open
-                        <ExternalLink className="h-3.5 w-3.5" />
                       </Button>
                     )}
                   </div>
