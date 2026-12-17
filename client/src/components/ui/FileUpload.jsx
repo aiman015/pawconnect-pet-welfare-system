@@ -4,6 +4,49 @@ import ImageCropper from './ImageCropper';
 import { cn } from '../../utils/cn';
 import { isValidImageFile } from '../../utils/validators';
 
+// Makes a photo smaller (longest side 1600px, JPEG) until it fits maxSizeMB.
+const shrinkImage = (file, maxSizeMB) =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const limit = maxSizeMB * 1024 * 1024;
+      let side = 1600;
+      let quality = 0.85;
+      const attempt = () => {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * k);
+        canvas.height = Math.round(img.naturalHeight * k);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return reject(new Error('shrink failed'));
+            if (blob.size > limit && side > 600) {
+              side -= 300;
+              quality = Math.max(0.6, quality - 0.1);
+              return attempt();
+            }
+            const base = String(file.name).replace(/\.[^.]+$/, '') || 'photo';
+            return resolve(new File([blob], `${base}.jpg`, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          quality
+        );
+      };
+      attempt();
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('unreadable image'));
+    };
+    img.src = url;
+  });
+
 const FileUpload = ({
   label = 'Upload Pet Photo',
   helperText = 'PNG, JPG, WEBP or GIF up to 5MB',
@@ -51,20 +94,33 @@ const FileUpload = ({
     setCropSource(null);
   };
 
-  const handleFile = (file) => {
+  // Big phone photos are made smaller here, so the photo is always kept and
+  // saved, even if Save is pressed without opening Adjust.
+  const handleFile = async (file) => {
     if (!file) return;
-    // A big photo is fine when it will be adjusted: the saved copy is small.
-    const validation = isValidImageFile(file, cropAspect ? Math.max(maxSizeMB, 15) : maxSizeMB);
+    let picked = file;
+    const isTooBig = picked.size > maxSizeMB * 1024 * 1024;
+    if (isTooBig && picked.type !== 'image/gif' && picked.type.startsWith('image/')) {
+      try {
+        picked = await shrinkImage(picked, maxSizeMB);
+      } catch {
+        // keep the original; the size check below explains the problem
+      }
+    }
+    const validation = isValidImageFile(picked, maxSizeMB);
     if (!validation.valid) {
-      setLocalError(validation.error);
+      setLocalError(
+        file.type === '' || /heic|heif/i.test(file.type || file.name)
+          ? 'This photo format is not supported. Please choose a JPG or PNG photo.'
+          : validation.error
+      );
       return;
     }
     setLocalError('');
-    if (cropAspect && file.type !== 'image/gif') {
-      openCropper(URL.createObjectURL(file), file.name, true);
-      return;
+    onChange?.(picked);
+    if (cropAspect && picked.type !== 'image/gif') {
+      openCropper(URL.createObjectURL(picked), picked.name, true);
     }
-    onChange?.(file);
   };
 
   const handleCropApply = (croppedFile) => {
