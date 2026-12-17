@@ -4,7 +4,7 @@ import BrandLogo from '../common/BrandLogo';
 
 const Footer = () => {
   return (
-    <footer className="border-t border-line bg-surface-2/80 text-ink-900">
+    <footer className="theme-pine border-t border-line bg-gradient-to-b from-[#0B2B24] to-[#07201B] text-ink-900">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-4">
