@@ -125,15 +125,6 @@ const AdminDashboardPage = () => {
   const [roleChange, setRoleChange] = useState(null); // { user, nextRole }
   const [statusTarget, setStatusTarget] = useState(null);
   const [queueStatus, setQueueStatus] = useState('pending');
-  // Start loading the map in the background as soon as the page is idle, so the
-  // Rescues tab opens with the map already ready instead of waiting on Google Maps.
-  const [warmMap, setWarmMap] = useState(false);
-  useEffect(() => {
-    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1200));
-    const cancel = window.cancelIdleCallback || clearTimeout;
-    const id = idle(() => setWarmMap(true));
-    return () => cancel(id);
-  }, []);
 
   // Moderation & Flags state
   const [modLoading, setModLoading] = useState(false);
@@ -385,11 +376,6 @@ const AdminDashboardPage = () => {
 
   return (
     <PageTransition className="space-y-6">
-      {warmMap && activeTab !== 'rescues' && (
-        <div aria-hidden="true" className="pointer-events-none fixed -left-[9999px] top-0 h-40 w-40 opacity-0">
-          <RescueMap rescues={[]} heightClass="h-40" zoom={6} />
-        </div>
-      )}
       {/* Photo header with live counts */}
       <motion.header
         initial={{ opacity: 0, y: 16 }}

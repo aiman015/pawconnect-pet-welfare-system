@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AppRoutes from './routes/AppRoutes';
+import MapsWarmup from './components/common/MapsWarmup';
 
 const App = () => {
   return (
@@ -17,6 +18,7 @@ const App = () => {
               <OfflineBanner />
               <PawToaster />
               <AppRoutes />
+              <MapsWarmup />
             </NotificationProvider>
           </AuthProvider>
         </MotionConfig>
