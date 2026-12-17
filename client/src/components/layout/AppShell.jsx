@@ -555,7 +555,7 @@ const AppShell = ({ showFooter = false }) => {
                     <Avatar src={avatarUrl} name={user?.name} size="xs" />
                     <span className="hidden max-w-[140px] truncate text-xs font-bold text-ink-900 md:inline">
                       {/* Organisations show their full name ("Warm Paws Sanctuary"), people their first name. */}
-                      {user?.role === 'shelter' ? user?.name : displayFirstName(user?.name, '')}
+                      {['shelter', 'admin'].includes(user?.role) ? user?.name : displayFirstName(user?.name, '')}
                     </span>
                   </button>
                 }
