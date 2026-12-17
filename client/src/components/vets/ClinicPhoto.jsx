@@ -7,8 +7,8 @@ import { cn } from '../../utils/cn';
  * (no internet, photo removed) the `fallback` (the clinic's name badge) shows,
  * so a card never shows a broken or repeated image.
  */
-const ClinicPhoto = ({ clinic, className = '', fallback = null, loading = 'lazy', width = 480 }) => {
-  const src = getClinicPhoto(clinic, { width });
+const ClinicPhoto = ({ clinic, className = '', fallback = null, loading = 'lazy', width = 480, height = 0 }) => {
+  const src = getClinicPhoto(clinic, { width, height });
   const [state, setState] = useState('loading'); // loading | ready | failed
 
   useEffect(() => setState('loading'), [src]);

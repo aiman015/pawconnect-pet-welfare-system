@@ -9,13 +9,19 @@ import {
 } from '../../utils/adoptionApplication';
 import { getFriendlyErrorMessage } from '../../utils/validators';
 
+// Answers the adopter already gave in Lifestyle Preferences are filled in,
+// so they are not asked twice (they can still change them here).
+const LIVING_FROM_PREFS = { house: 'house', apartment: 'apartment', farm: 'farm', hostel: 'other' };
+
 const emptyForm = (user) => ({
   fullName: user?.name || '',
   email: user?.email || '',
   phone: user?.phone || '',
   city: user?.city || '',
-  livingSituation: '',
-  hasOtherPets: false,
+  livingSituation: LIVING_FROM_PREFS[user?.adoptionPreferences?.livingType] || '',
+  hasOtherPets: Boolean(
+    user?.adoptionPreferences?.otherPets && user.adoptionPreferences.otherPets !== 'none'
+  ),
   experience: '',
   message: '',
   agreedToHomeCheck: false,
@@ -99,7 +105,7 @@ const AdoptionApplicationModal = ({
       title={type === 'foster' ? `Apply to Foster ${pet?.name}` : `Apply to Adopt ${pet?.name}`}
       subtitle={
         typeof compatibilityScore === 'number'
-          ? `Your compatibility score (${compatibilityScore}%) will be shared with the owner`
+          ? `Your compatibility score (${compatibilityScore}%) will be shared with ${pet?.postedBy?.name || 'the poster'}`
           : 'Fields marked * are required.'
       }
       footer={

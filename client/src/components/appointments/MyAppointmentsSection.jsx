@@ -52,7 +52,7 @@ const MyAppointmentsSection = () => {
 
       {loaded && appointments.length === 0 ? (
         <p className="text-xs text-ink-500">
-          No appointments yet.{' '}
+          No upcoming vet visits.{' '}
           <Link to="/vets" className="font-bold text-brand-600 underline">
             Book a vet visit
           </Link>

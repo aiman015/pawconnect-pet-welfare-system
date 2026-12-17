@@ -1013,6 +1013,18 @@ const DashboardHomePage = () => {
                         {req.reviewerNote && req.status !== 'pending' && (
                           <p className="text-[11px] text-ink-700">{req.reviewerNote}</p>
                         )}
+                        {req.status === 'approved' && req.pet?.postedBy && typeof req.pet.postedBy === 'object' && (
+                          <p className="mt-0.5 text-[11px] font-bold text-brand-700">
+                            Next step: contact {req.pet.postedBy.name}
+                            {req.pet.postedBy.phone ? (
+                              <>
+                                {' '}at{' '}
+                                <a href={`tel:${req.pet.postedBy.phone}`} className="underline">{req.pet.postedBy.phone}</a>
+                              </>
+                            ) : req.pet.postedBy.email ? ` at ${req.pet.postedBy.email}` : ''}
+                            {' '}to arrange the {req.type === 'foster' ? 'foster start' : 'handover'}.
+                          </p>
+                        )}
                       </div>
                       <Badge variant={req.status === 'approved' ? 'success' : req.status === 'rejected' ? 'danger' : req.status === 'withdrawn' ? 'default' : 'accent'} size="sm" className="capitalize">
                         {req.status}
