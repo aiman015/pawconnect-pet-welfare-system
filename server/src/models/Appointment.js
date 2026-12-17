@@ -30,6 +30,18 @@ const appointmentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Pet',
     },
+    // Adopters have no private pet profile; they book for a listing instead.
+    adoptablePet: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AdoptablePet',
+    },
+    // Snapshot so the name is still shown if the pet/listing is later removed.
+    petName: {
+      type: String,
+      trim: true,
+      maxlength: 60,
+      default: '',
+    },
     date: {
       type: Date,
       required: [true, 'Appointment date is required'],

@@ -94,7 +94,7 @@ export const ROLE_DASHBOARD_VIEWS = {
       'Your central dashboard for pet wellness scores, daily checklists, and emergency readiness.',
     bannerImage: IMAGES.HERO_DOG,
     stats: [
-      { label: 'Pet Profiles', value: '0', note: 'Add pets in Prompt 3', icon: PawPrint, tone: 'brand' },
+      { label: 'Pet Profiles', value: '0', note: 'Loading…', icon: PawPrint, tone: 'brand' },
       { label: 'Due Today', value: '0', note: 'Care tasks & meals', icon: CalendarHeart, tone: 'accent' },
       { label: 'Completed', value: '0%', note: 'Weekly routine score', icon: CheckCircle2, tone: 'success' },
       { label: 'Overdue Alerts', value: '0', note: 'Vaccines & checkups', icon: ShieldAlert, tone: 'danger' },
@@ -127,13 +127,13 @@ export const ROLE_DASHBOARD_VIEWS = {
     badge: 'Adopter & Foster Workspace',
     headline: 'Find a companion matched to your home and lifestyle',
     subtitle:
-      'Complete your home preference profile to unlock compatibility scores across verified shelter listings.',
+      'Complete your home preference profile to unlock compatibility scores on every adoption and foster listing.',
     bannerImage: IMAGES.ADOPTION,
     stats: [
-      { label: 'Compatible Pets', value: '12+', note: 'Across dogs, cats & rabbits', icon: Heart, tone: 'brand' },
-      { label: 'Saved Favorites', value: '0', note: 'Shortlisted companions', icon: Award, tone: 'accent' },
+      { label: 'Available Pets', value: '12+', note: 'Across dogs, cats & rabbits', icon: Heart, tone: 'brand' },
+      { label: 'My Applications', value: '0', note: 'Sent requests', icon: Award, tone: 'accent' },
       { label: 'Foster Ready', value: 'Yes', note: 'Temporary care options', icon: Building2, tone: 'success' },
-      { label: 'Match Score', value: '—', note: 'Set preferences in Prompt 8', icon: CheckCircle2, tone: 'sky' },
+      { label: 'Match Score', value: '—', note: 'Loading…', icon: CheckCircle2, tone: 'sky' },
     ],
     quickActions: [
       { label: 'Browse Adoptables', to: '/adoption', variant: 'primary' },
@@ -237,7 +237,7 @@ export const ROLE_DASHBOARD_VIEWS = {
       'Publish adoptable pet profiles, manage volunteer shifts, and fundraise transparently for treatment cases.',
     bannerImage: IMAGES.SHELTER,
     stats: [
-      { label: 'Adoptable Pets', value: '0', note: 'Listings in Prompt 8', icon: Heart, tone: 'brand' },
+      { label: 'Adoptable Pets', value: '0', note: 'Loading…', icon: Heart, tone: 'brand' },
       { label: 'Rescue Intakes', value: '0', note: 'Under treatment/foster', icon: MapPin, tone: 'accent' },
       { label: 'Campaigns', value: '0', note: 'Active fundraising', icon: HeartHandshake, tone: 'success' },
       { label: 'Volunteers', value: '0', note: 'Matched helpers', icon: Users, tone: 'sky' },

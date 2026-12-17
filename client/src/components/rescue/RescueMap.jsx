@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   MapContainer,
   Marker,
@@ -9,7 +10,10 @@ import {
 } from 'react-leaflet';
 import L from 'leaflet';
 import ClusterLayer from '../common/ClusterLayer';
+import { GOOGLE_MAPS_KEY } from '../vets/mapShared';
 import { getPinColor, PIN_COLOR_MAP } from './rescueConstants';
+
+const GoogleRescueMap = lazy(() => import('./GoogleRescueMap'));
 
 const createRescuePin = (hex, symbol = '🐾') =>
   L.divIcon({
@@ -34,13 +38,43 @@ const escapeHtml = (str = '') =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const MapCenterUpdater = ({ center, zoom }) => {
+const getRescuePosition = (rescue) => {
+  const coords = rescue?.location?.coordinates;
+  if (!Array.isArray(coords) || coords.length !== 2) return null;
+
+  const [lng, lat] = coords.map(Number);
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  return [lat, lng];
+};
+
+const MapViewport = ({ rescues, center, zoom, fitToRescues }) => {
   const map = useMap();
+
   useEffect(() => {
+    if (fitToRescues) {
+      const points = rescues.map(getRescuePosition).filter(Boolean);
+
+      if (points.length > 1) {
+        map.fitBounds(points, {
+          padding: [36, 36],
+          maxZoom: 13,
+        });
+      } else if (points.length === 1) {
+        map.setView(points[0], 13, { animate: true });
+      } else if (Array.isArray(center) && center.length === 2) {
+        map.setView(center, zoom || map.getZoom(), { animate: true });
+      }
+
+      return;
+    }
+
     if (Array.isArray(center) && center.length === 2) {
       map.setView(center, zoom || map.getZoom(), { animate: true });
     }
-  }, [center, zoom, map]);
+  }, [map, rescues, center, zoom, fitToRescues]);
+
   return null;
 };
 
@@ -48,11 +82,120 @@ const ClickSelector = ({ selectable, onSelectLocation }) => {
   useMapEvents({
     click(e) {
       if (selectable && onSelectLocation) {
-        onSelectLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
+        onSelectLocation({
+          lat: e.latlng.lat,
+          lng: e.latlng.lng,
+        });
       }
     },
   });
+
   return null;
+};
+
+const LeafletRescueMap = ({
+  rescues = [],
+  center = [33.6844, 73.0479],
+  zoom = 11,
+  heightClass = 'h-[460px]',
+  selectable = false,
+  selectedPin = null,
+  onSelectLocation,
+  fitToRescues = false,
+}) => {
+  const clusterItems = useMemo(() => {
+    if (selectable) return [];
+
+    return rescues
+      .map((rescue) => {
+        const position = getRescuePosition(rescue);
+        if (!position) return null;
+
+        const colorKey = getPinColor(rescue);
+        const icon = PIN_ICONS[colorKey] || PIN_ICONS.orange;
+
+        const popupHtml = `
+          <div style="min-width:190px;font-family:Nunito,sans-serif;">
+            <p style="font-size:12px;font-weight:800;text-transform:capitalize;color:#22302A;margin:0 0 4px;">
+              ${escapeHtml(rescue.animalType)} · ${escapeHtml(
+                String(rescue.condition || '').replace(/-/g, ' ')
+              )}
+            </p>
+            <p style="font-size:11px;color:#667A6F;margin:0 0 4px;">
+              ${escapeHtml(
+                rescue.location?.address || rescue.location?.city || ''
+              )}
+            </p>
+            <p style="font-size:11px;font-weight:700;text-transform:capitalize;color:#1F4D3A;margin:0 0 8px;">
+              Status: ${escapeHtml(
+                String(rescue.status || '').replace(/-/g, ' ')
+              )}
+            </p>
+            <button
+              type="button"
+              data-route="/rescue/${escapeHtml(rescue._id)}"
+              style="background:#1F4D3A;color:#FFFFFF;border:0;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;"
+            >
+              View Case
+            </button>
+          </div>
+        `;
+
+        return {
+          id: rescue._id,
+          position,
+          icon,
+          popupHtml,
+        };
+      })
+      .filter(Boolean);
+  }, [rescues, selectable]);
+
+  return (
+    <div
+      className={`relative overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-soft ${heightClass}`}
+    >
+      <MapContainer
+        center={center}
+        zoom={zoom}
+        scrollWheelZoom={false}
+        className="h-full w-full z-0"
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+
+        <MapViewport
+          rescues={rescues}
+          center={center}
+          zoom={zoom}
+          fitToRescues={fitToRescues && !selectable}
+        />
+
+        <ClickSelector
+          selectable={selectable}
+          onSelectLocation={onSelectLocation}
+        />
+
+        {selectable && selectedPin && (
+          <Marker
+            position={[selectedPin.lat, selectedPin.lng]}
+            icon={PIN_ICONS.orange}
+          >
+            <Popup>
+              <span className="text-xs font-bold text-ink-900">
+                Selected Rescue Pin ({selectedPin.lat.toFixed(4)},{' '}
+                {selectedPin.lng.toFixed(4)})
+              </span>
+            </Popup>
+          </Marker>
+        )}
+
+        {!selectable && <ClusterLayer items={clusterItems} />}
+      </MapContainer>
+    </div>
+  );
 };
 
 const RescueMap = ({
@@ -64,79 +207,43 @@ const RescueMap = ({
   selectedPin = null,
   onSelectLocation,
   showLegend = true,
+  fitToRescues = false,
 }) => {
-  const clusterItems = useMemo(() => {
-    if (selectable) return [];
-    return rescues
-      .map((rescue) => {
-        const coords = rescue.location?.coordinates;
-        if (!Array.isArray(coords) || coords.length !== 2) return null;
-        const [lng, lat] = coords;
-        const colorKey = getPinColor(rescue);
-        const icon = PIN_ICONS[colorKey] || PIN_ICONS.orange;
-        const popupHtml = `
-          <div style="min-width:190px;font-family:Nunito,sans-serif;">
-            <p style="font-size:12px;font-weight:800;text-transform:capitalize;color:#22302A;margin:0 0 4px;">
-              ${escapeHtml(rescue.animalType)} · ${escapeHtml(String(rescue.condition || '').replace(/-/g, ' '))}
-            </p>
-            <p style="font-size:11px;color:#667A6F;margin:0 0 4px;">
-              ${escapeHtml(rescue.location?.address || rescue.location?.city || '')}
-            </p>
-            <p style="font-size:11px;font-weight:700;text-transform:capitalize;color:#1F4D3A;margin:0 0 8px;">
-              Status: ${escapeHtml(String(rescue.status || '').replace(/-/g, ' '))}
-            </p>
-            <button
-              type="button"
-              data-route="/rescue/${escapeHtml(rescue._id)}"
-              style="background:#1F4D3A;color:#FFFFFF;border:0;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;"
-            >
-              View Case
-            </button>
-          </div>
-        `;
-        return { id: rescue._id, position: [lat, lng], icon, popupHtml };
-      })
-      .filter(Boolean);
-  }, [rescues, selectable]);
+  const [googleFailed, setGoogleFailed] = useState(false);
+
+  const mapProps = {
+    rescues,
+    center,
+    zoom,
+    selectable,
+    selectedPin,
+    onSelectLocation,
+    fitToRescues,
+  };
 
   return (
     <div className="space-y-3">
-      <div
-        className={`relative overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-soft ${heightClass}`}
-      >
-        <MapContainer
-          center={center}
-          zoom={zoom}
-          scrollWheelZoom={false}
-          className="h-full w-full z-0"
+      {GOOGLE_MAPS_KEY && !googleFailed ? (
+        <div
+          className={`relative overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-soft ${heightClass}`}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          <MapCenterUpdater center={center} zoom={zoom} />
-          <ClickSelector
-            selectable={selectable}
-            onSelectLocation={onSelectLocation}
-          />
-
-          {selectable && selectedPin && (
-            <Marker
-              position={[selectedPin.lat, selectedPin.lng]}
-              icon={PIN_ICONS.orange}
-            >
-              <Popup>
-                <span className="text-xs font-bold text-ink-900">
-                  Selected Rescue Pin ({selectedPin.lat.toFixed(4)},{' '}
-                  {selectedPin.lng.toFixed(4)})
-                </span>
-              </Popup>
-            </Marker>
-          )}
-
-          {!selectable && <ClusterLayer items={clusterItems} />}
-        </MapContainer>
-      </div>
+          <Suspense
+            fallback={
+              <div className="h-full w-full animate-pulse bg-surface-2" />
+            }
+          >
+            <GoogleRescueMap
+              {...mapProps}
+              onFail={() => setGoogleFailed(true)}
+            />
+          </Suspense>
+        </div>
+      ) : (
+        <LeafletRescueMap
+          {...mapProps}
+          heightClass={heightClass}
+        />
+      )}
 
       {showLegend && !selectable && (
         <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-ink-700">

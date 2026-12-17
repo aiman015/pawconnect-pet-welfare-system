@@ -8,8 +8,21 @@
  */
 // Pexels resizes on its CDN: cards get a small, fast copy, the clinic page a
 // larger one. dpr=2 keeps it sharp on high-resolution screens.
-const pexels = (id, width = 480) =>
-  `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${width}&dpr=1`;
+// Cropped to the box it is shown in, so the download stays small and fast.
+const pexels = (id, width = 480, height = 0) =>
+  `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${width}${
+    height ? `&h=${height}&fit=crop` : ''
+  }&dpr=1`;
+
+// Open the connection to the photo server early, before the first card needs it.
+if (typeof document !== 'undefined' && !document.querySelector('link[data-pexels-preconnect]')) {
+  const link = document.createElement('link');
+  link.rel = 'preconnect';
+  link.href = 'https://images.pexels.com';
+  link.crossOrigin = 'anonymous';
+  link.setAttribute('data-pexels-preconnect', '');
+  document.head.appendChild(link);
+}
 
 // One different photo per listed clinic.
 const CLINIC_PHOTO_IDS = {
@@ -50,7 +63,7 @@ const hash = (text = '') =>
   [...String(text)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
 /** The photo to show for a clinic: its own upload first, then its stock photo. */
-export const getClinicPhoto = (clinic, { width = 480 } = {}) => {
+export const getClinicPhoto = (clinic, { width = 480, height = 0 } = {}) => {
   if (!clinic) return '';
   const own = (clinic.images || []).find(
     (src) => typeof src === 'string' && src.trim()
@@ -59,5 +72,5 @@ export const getClinicPhoto = (clinic, { width = 480 } = {}) => {
   const id =
     CLINIC_PHOTO_IDS[clinic.name] ??
     SPARE_PHOTO_IDS[hash(clinic._id || clinic.name) % SPARE_PHOTO_IDS.length];
-  return pexels(id, width);
+  return pexels(id, width, height);
 };

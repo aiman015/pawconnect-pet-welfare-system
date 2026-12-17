@@ -216,6 +216,16 @@ export const deletePet = asyncHandler(async (req, res) => {
   const pet = await ensurePetOwnership(req.params.id, req.user._id);
   pet.isActive = false;
   await pet.save();
+  // Removing a pet also clears its open care tasks and cancels its upcoming vet visits.
+  const { default: CareTask } = await import('../models/CareTask.js');
+  const { default: Appointment } = await import('../models/Appointment.js');
+  await CareTask.deleteMany({ pet: pet._id, status: { $in: ['pending', 'overdue'] } });
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  await Appointment.updateMany(
+    { pet: pet._id, status: { $in: ['pending', 'confirmed'] }, date: { $gte: todayStart } },
+    { $set: { status: 'cancelled' } }
+  );
 
   return apiSuccess(
     res,
