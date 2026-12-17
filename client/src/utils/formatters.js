@@ -40,3 +40,32 @@ export const truncateText = (text = '', maxLength = 100) => {
   return `${text.slice(0, maxLength).trim()}…`;
 };
 
+
+// People's names: "Dr. Sana Malik (Pets & Paws Vet)" -> words without the
+// part in brackets, so greetings and initials don't use "Dr." or "Vet)".
+const HONORIFICS = /^(dr|mr|mrs|ms|miss|prof|sir|madam)\.?$/i;
+const nameWords = (name = '') =>
+  String(name)
+    .replace(/\([^)]*\)/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** Short name for greetings: "Sana", or "Dr. Sana" when the name starts with a title. */
+export const displayFirstName = (name = '', fallback = 'Friend') => {
+  const words = nameWords(name);
+  if (words.length === 0) return fallback;
+  if (HONORIFICS.test(words[0]) && words[1]) {
+    const title = words[0].replace(/\.?$/, '.');
+    return `${title.charAt(0).toUpperCase()}${title.slice(1).toLowerCase()} ${words[1]}`;
+  }
+  return words[0];
+};
+
+/** Two-letter initials that skip titles like "Dr." and anything in brackets. */
+export const personInitials = (name = '', fallback = 'PC') => {
+  const words = nameWords(name).filter((w, i, all) => !(i === 0 && HONORIFICS.test(w) && all.length > 1));
+  if (words.length === 0) return fallback;
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
+};

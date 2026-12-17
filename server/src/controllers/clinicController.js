@@ -415,12 +415,49 @@ const CLINIC_FIELDS = [
   'images',
 ];
 
+// Opening hours: one entry per day, "HH:MM" times. A closing time earlier than
+// the opening time means the clinic stays open past midnight (e.g. 18:00–02:00).
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const cleanTimings = (timings) => {
+  if (!Array.isArray(timings)) {
+    throw new ApiError(422, 'Opening hours must be a list of days.', [
+      { field: 'timings', message: 'Opening hours are not in the right format.' },
+    ]);
+  }
+  const seen = new Set();
+  return timings.map((t) => {
+    const day = String(t?.day || '');
+    if (!WEEK_DAYS.includes(day) || seen.has(day)) {
+      throw new ApiError(422, 'Each day can only appear once in the opening hours.', [
+        { field: 'timings', message: `Check the hours for ${day || 'a day'}.` },
+      ]);
+    }
+    seen.add(day);
+    const isClosed = Boolean(t.isClosed);
+    const open = String(t.open || '09:00');
+    const close = String(t.close || '18:00');
+    if (!isClosed && (!HHMM.test(open) || !HHMM.test(close) || open === close)) {
+      throw new ApiError(422, `Please check the opening and closing time for ${day}.`, [
+        { field: 'timings', message: `Opening and closing time for ${day} must be different HH:MM times.` },
+      ]);
+    }
+    return { day, open, close, isClosed };
+  });
+};
+
+// Changing these makes it a different place or contact, so an admin has to
+// check the clinic again before it shows the "Verified" badge.
+const REVERIFY_FIELDS = ['name', 'address', 'city', 'phone', 'location'];
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 export const createClinic = asyncHandler(async (req, res) => {
   // Only copy known fields, so a request cannot set its own rating or reviews.
   const payload = { owner: req.user._id, isVerified: req.user.role === 'admin' };
   CLINIC_FIELDS.forEach((field) => {
     if (req.body[field] !== undefined) payload[field] = req.body[field];
   });
+  if (payload.timings !== undefined) payload.timings = cleanTimings(payload.timings);
 
   const clinic = await Clinic.create(payload);
 
@@ -449,22 +486,38 @@ export const updateClinic = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'You do not have permission to edit this clinic.');
   }
 
+  if (req.body.timings !== undefined) req.body.timings = cleanTimings(req.body.timings);
+
+  const before = clinic.toObject();
   CLINIC_FIELDS.forEach((field) => {
     if (req.body[field] !== undefined) {
       clinic[field] = req.body[field];
     }
   });
 
-  if (req.user.role === 'admin' && req.body.isVerified !== undefined) {
-    clinic.isVerified = Boolean(req.body.isVerified);
+  let needsReview = false;
+  if (req.user.role === 'admin') {
+    if (req.body.isVerified !== undefined) clinic.isVerified = Boolean(req.body.isVerified);
+  } else if (clinic.isVerified) {
+    const after = clinic.toObject();
+    const changed = REVERIFY_FIELDS.filter((f) => {
+      if (f === 'location') return !sameValue(before.location?.coordinates, after.location?.coordinates);
+      return !sameValue(String(before[f] ?? '').trim(), String(after[f] ?? '').trim());
+    });
+    if (changed.length > 0) {
+      clinic.isVerified = false;
+      needsReview = true;
+    }
   }
 
   await clinic.save();
 
   return apiSuccess(
     res,
-    { clinic: serializeClinic(clinic) },
-    'Clinic profile updated successfully.'
+    { clinic: serializeClinic(clinic), needsReview },
+    needsReview
+      ? 'Clinic updated. Because the name, address, phone or location changed, an admin will verify it again.'
+      : 'Clinic profile updated successfully.'
   );
 });
 
@@ -497,6 +550,11 @@ export const addClinicReview = asyncHandler(async (req, res) => {
   const clinic = await Clinic.findById(req.params.id);
   if (!clinic) {
     throw new ApiError(404, 'Veterinary clinic not found.');
+  }
+
+  // A clinic's own vet cannot rate it (no self-reviews).
+  if (clinic.owner && clinic.owner.toString() === req.user._id.toString()) {
+    throw new ApiError(403, "You can't review your own clinic.");
   }
 
   const { rating, comment } = req.body;

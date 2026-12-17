@@ -353,6 +353,18 @@ export const updateAppointmentStatus = asyncHandler(async (req, res) => {
     }
   }
 
+  // A visit can only be marked completed on or after its day.
+  if (status === 'completed' && appointment.date) {
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    if (new Date(appointment.date) > endOfToday) {
+      throw new ApiError(
+        400,
+        'This visit has not happened yet. You can mark it completed on or after the visit date.'
+      );
+    }
+  }
+
   if (status !== appointment.status) {
     const allowed = STATUS_TRANSITIONS[appointment.status] || [];
     if (!allowed.includes(status)) {

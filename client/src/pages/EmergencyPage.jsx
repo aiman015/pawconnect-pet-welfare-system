@@ -12,6 +12,9 @@ import {
   RotateCcw,
   Truck,
   LocateFixed,
+  MapPin,
+  Phone,
+  Stethoscope,
   Package,
   Printer,
   Share2,
@@ -64,133 +67,264 @@ const CHECKLIST_LOOK = {
   documents: { icon: FileText, image: IMAGES.VET_PUPPY, pos: '50% 40%', short: 'Documents' },
 };
 
-const ChecklistRing = ({ done, total }) => {
+// Progress ring. `light` = white ring for dark photo backgrounds.
+const ChecklistRing = ({ done, total, size = 48, light = true }) => {
   const r = 18;
   const c = 2 * Math.PI * r;
   const pct = total ? done / total : 0;
   return (
-    <div className="relative h-12 w-12 shrink-0">
-      <svg viewBox="0 0 44 44" className="h-12 w-12 -rotate-90">
-        <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="4" />
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 44 44" className="h-full w-full -rotate-90">
+        <circle cx="22" cy="22" r={r} fill="none" stroke={light ? 'rgba(255,255,255,0.3)' : 'rgba(31,111,92,0.15)'} strokeWidth="4" />
         <motion.circle
           cx="22"
           cy="22"
           r={r}
           fill="none"
-          stroke="#ffffff"
+          stroke={light ? '#ffffff' : '#1f6f5c'}
           strokeWidth="4"
           strokeLinecap="round"
           strokeDasharray={c}
           initial={false}
           animate={{ strokeDashoffset: c * (1 - pct) }}
-          transition={{ duration: 0.5, ease: 'easeOut' }}
+          transition={{ duration: 0.6, ease: 'easeOut' }}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold text-white">
-        {done}/{total}
+      <span
+        className={cn(
+          'absolute inset-0 flex items-center justify-center font-extrabold',
+          light ? 'text-white' : 'text-brand-700',
+          size > 60 ? 'text-lg' : 'text-[11px]'
+        )}
+      >
+        {size > 60 ? `${Math.round(pct * 100)}%` : `${done}/${total}`}
       </span>
     </div>
   );
 };
 
-const ChecklistCard = ({ groupKey, group, checkedMap, onToggle, onReset, index }) => {
-  const look = CHECKLIST_LOOK[groupKey] || CHECKLIST_LOOK.firstAid;
+// One interactive board: photo tabs for the 4 lists, a big panel of tappable tiles.
+const ChecklistBoard = ({ checkedMap, onToggle, onReset, onMarkAll, totals }) => {
+  const entries = Object.entries(EMERGENCY_CHECKLISTS);
+  const [active, setActive] = useState(entries[0]?.[0]);
+  const group = EMERGENCY_CHECKLISTS[active];
+  const look = CHECKLIST_LOOK[active] || CHECKLIST_LOOK.firstAid;
   const Icon = look.icon;
-  const done = group.items.filter((_, idx) => checkedMap[`${groupKey}:${idx}`]).length;
+  const doneOf = (key) =>
+    EMERGENCY_CHECKLISTS[key].items.filter((_, idx) => checkedMap[`${key}:${idx}`]).length;
+  const done = doneOf(active);
   const complete = done === group.items.length;
+  const activeIdx = entries.findIndex(([k]) => k === active);
+  const nextKey = entries[(activeIdx + 1) % entries.length][0];
+  const overallPct = totals.total ? Math.round((totals.done / totals.total) * 100) : 0;
+  const mood =
+    overallPct === 100
+      ? 'Fully prepared. Great job!'
+      : overallPct >= 60
+      ? 'Almost there, keep going.'
+      : overallPct > 0
+      ? 'Good start. Finish one list at a time.'
+      : 'Start with first aid: it takes two minutes.';
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ duration: 0.45, delay: index * 0.08 }}
-      className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-soft-sm"
-    >
-      <div className="group relative h-32 overflow-hidden">
-        <img
-          src={look.image}
-          alt=""
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-          style={{ objectPosition: look.pos }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0f3d30]/90 via-[#0f3d30]/55 to-transparent" />
-        <div className="absolute inset-0 flex items-center justify-between gap-3 px-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white backdrop-blur-sm">
-              <Icon className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <h3 className="font-display text-lg font-bold leading-tight text-white">
-                {group.title.replace(/ Checklist$/, '')}
-              </h3>
-              <p className="text-xs font-semibold text-white/80">
-                {complete ? 'All done, you are ready' : `${group.items.length - done} left to check`}
-              </p>
-            </div>
+    <div className="overflow-hidden rounded-3xl border border-line bg-surface shadow-soft">
+      {/* Header with overall ring */}
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-ink-900">Preparedness &amp; First-Aid Checklists</h2>
+          <p className="mt-1 text-sm text-ink-500">Pick a list, tap each tile when it&apos;s ready. Saved on this device.</p>
+        </div>
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-sm">
+          <ChecklistRing done={totals.done} total={totals.total} size={64} light={false} />
+          <div>
+            <p className="text-sm font-extrabold text-ink-900">
+              {totals.done} of {totals.total} ready
+            </p>
+            <p className="text-xs text-ink-500">{mood}</p>
           </div>
-          <ChecklistRing done={done} total={group.items.length} />
         </div>
       </div>
 
-      <ul className="flex-1 divide-y divide-line">
-        {group.items.map((item, idx) => {
-          const checked = Boolean(checkedMap[`${groupKey}:${idx}`]);
+      {/* Photo tabs */}
+      <div className="grid grid-cols-2 gap-3 px-5 pb-2 sm:px-6 lg:grid-cols-4">
+        {entries.map(([key, g]) => {
+          const lk = CHECKLIST_LOOK[key] || CHECKLIST_LOOK.firstAid;
+          const TabIcon = lk.icon;
+          const d = doneOf(key);
+          const on = key === active;
+          const full = d === g.items.length;
           return (
-            <li key={item}>
-              <button
-                type="button"
-                onClick={() => onToggle(groupKey, idx)}
-                aria-pressed={checked}
-                className={cn(
-                  'flex w-full items-start gap-3 px-5 py-3 text-left transition-colors',
-                  checked ? 'bg-brand-50/60' : 'hover:bg-surface-2/60'
-                )}
-              >
-                <span
-                  className={cn(
-                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-                    checked ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-700/25 bg-surface'
+            <motion.button
+              key={key}
+              type="button"
+              onClick={() => setActive(key)}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.97 }}
+              className={cn(
+                'group relative h-28 overflow-hidden rounded-2xl text-left transition-shadow',
+                on ? 'shadow-soft-lg ring-4 ring-brand-500/60' : 'opacity-80 hover:opacity-100'
+              )}
+            >
+              <img
+                src={lk.image}
+                alt=""
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                style={{ objectPosition: lk.pos }}
+              />
+              <div className={cn('absolute inset-0 bg-gradient-to-t', on ? 'from-brand-900/95 via-brand-900/60 to-brand-900/10' : 'from-ink-900/85 via-ink-900/45 to-transparent')} />
+              <div className="absolute inset-x-0 bottom-0 p-3 text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-sm font-extrabold">
+                    <TabIcon className="h-4 w-4" /> {lk.short}
+                  </span>
+                  {full ? (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-brand-600">
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-bold text-white/85">
+                      {d}/{g.items.length}
+                    </span>
                   )}
-                >
-                  <AnimatePresence>
-                    {checked && (
-                      <motion.span
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        exit={{ scale: 0 }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                      >
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </span>
-                <span
-                  className={cn(
-                    'text-sm leading-snug',
-                    checked ? 'text-ink-500 line-through decoration-ink-500/40' : 'font-semibold text-ink-900'
-                  )}
-                >
-                  {item}
-                </span>
-              </button>
-            </li>
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/25">
+                  <motion.div
+                    className="h-full rounded-full bg-white"
+                    initial={false}
+                    animate={{ width: `${(d / g.items.length) * 100}%` }}
+                  />
+                </div>
+              </div>
+            </motion.button>
           );
         })}
-      </ul>
+      </div>
 
-      {done > 0 && (
-        <button
-          type="button"
-          onClick={() => onReset(groupKey)}
-          className="inline-flex items-center justify-center gap-1.5 border-t border-line px-5 py-2.5 text-xs font-bold text-ink-500 transition hover:text-brand-600"
+      {/* Active list */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={active}
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -24 }}
+          transition={{ duration: 0.25 }}
+          className="p-5 sm:p-6"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset this list
-        </button>
-      )}
-    </motion.div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-500 text-white shadow-sm">
+                <Icon className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="font-display text-xl font-bold text-ink-900">{group.title.replace(/ Checklist$/, '')}</h3>
+                <p className="text-xs font-semibold text-ink-500">
+                  {complete ? 'All done, you are ready' : `${group.items.length - done} left to check`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {!complete && (
+                <Button size="sm" variant="outline" onClick={() => onMarkAll(active)} leftIcon={<Check className="h-4 w-4" />}>
+                  Mark all
+                </Button>
+              )}
+              {done > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => onReset(active)} leftIcon={<RotateCcw className="h-4 w-4" />}>
+                  Reset
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {complete && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, height: 0 }}
+                animate={{ opacity: 1, scale: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mb-4 overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-500 px-4 py-3 text-white">
+                  <span className="flex items-center gap-2 text-sm font-extrabold">
+                    <motion.span animate={{ rotate: [0, -15, 15, 0], scale: [1, 1.3, 1] }} transition={{ duration: 0.6 }}>
+                      🎉
+                    </motion.span>
+                    {look.short} list complete!
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActive(nextKey)}
+                    className="rounded-full bg-white px-3 py-1 text-xs font-extrabold text-brand-700 transition hover:scale-105"
+                  >
+                    Next list →
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {group.items.map((item, idx) => {
+              const checked = Boolean(checkedMap[`${active}:${idx}`]);
+              return (
+                <motion.button
+                  key={item}
+                  type="button"
+                  onClick={() => onToggle(active, idx)}
+                  aria-pressed={checked}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.04 }}
+                  whileTap={{ scale: 0.97 }}
+                  className={cn(
+                    'flex items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors',
+                    // Odd count: the last tile takes the full row, so no empty gap.
+                    group.items.length % 2 === 1 && idx === group.items.length - 1 && 'sm:col-span-2',
+                    checked
+                      ? 'border-brand-500 bg-brand-50'
+                      : 'border-line bg-surface hover:border-brand-300 hover:shadow-sm'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold transition-colors',
+                      checked ? 'bg-brand-500 text-white' : 'bg-surface-2 text-ink-700'
+                    )}
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      {checked ? (
+                        <motion.span
+                          key="tick"
+                          initial={{ scale: 0, rotate: -90 }}
+                          animate={{ scale: 1, rotate: 0 }}
+                          exit={{ scale: 0 }}
+                          transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                        >
+                          <Check className="h-4 w-4" strokeWidth={3} />
+                        </motion.span>
+                      ) : (
+                        <motion.span key="num" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
+                          {idx + 1}
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </span>
+                  <span
+                    className={cn(
+                      'text-sm leading-snug',
+                      checked ? 'font-semibold text-brand-700' : 'font-semibold text-ink-900'
+                    )}
+                  >
+                    {item}
+                  </span>
+                </motion.button>
+              );
+            })}
+          </div>
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 };
 
@@ -350,6 +484,8 @@ const EmergencyPage = () => {
       return;
     }
     setGeoStatus('locating');
+    // If the browser is still waiting on the location prompt, stop saying "Checking…".
+    setTimeout(() => setGeoStatus((st) => (st === 'locating' ? 'denied' : st)), 8000);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const coords = {
@@ -477,6 +613,16 @@ const EmergencyPage = () => {
     setCheckedMap((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const markAllChecklist = (groupKey) => {
+    setCheckedMap((prev) => {
+      const next = { ...prev };
+      EMERGENCY_CHECKLISTS[groupKey].items.forEach((_, idx) => {
+        next[`${groupKey}:${idx}`] = true;
+      });
+      return next;
+    });
+  };
+
   const resetChecklist = (groupKey) => {
     setCheckedMap((prev) =>
       Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(`${groupKey}:`)))
@@ -550,20 +696,33 @@ const EmergencyPage = () => {
         </div>
       </div>
 
-      {/* Nearest 24/7 Emergency Clinics */}
+      {/* Nearest 24/7 Emergency Clinics: list and map side by side */}
       <section className="space-y-4">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-ink-900">
-              Nearest 24/7 Emergency Clinics
-            </h2>
-            <p className="text-xs text-ink-700">
-              {geoStatus === 'granted'
-                ? 'Sorted by nearest distance to your current GPS location.'
-                : geoStatus === 'denied'
-                ? 'Location permission unavailable—showing verified 24/7 clinics by city.'
-                : 'Checking nearby 24/7 emergency hospitals…'}
-            </p>
+        <div className="flex flex-col justify-between gap-3 rounded-3xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-danger-50 text-danger">
+              <Siren className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-2xl font-bold text-ink-900">
+                Nearest 24/7 Emergency Clinics
+              </h2>
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-700">
+                <span
+                  className={cn(
+                    'h-2 w-2 rounded-full',
+                    geoStatus === 'granted' ? 'bg-brand-500' : geoStatus === 'locating' ? 'animate-pulse bg-accent-500' : 'bg-ink-500/40'
+                  )}
+                />
+                {geoStatus === 'granted'
+                  ? 'Sorted by distance from your location.'
+                  : geoStatus === 'locating'
+                  ? 'Finding your location… showing 24/7 clinics meanwhile.'
+                  : cityFallback === 'all'
+                  ? 'Location is off, so the top-rated 24/7 clinics are shown. Pick your city to narrow it down.'
+                  : `Location is off, so 24/7 clinics in ${cityFallback} are shown.`}
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -573,12 +732,13 @@ const EmergencyPage = () => {
               </Badge>
             )}
             <Select
+              aria-label="City"
               value={cityFallback}
               onChange={(e) => {
                 setCityFallback(e.target.value);
                 fetchEmergencyClinics(userLocation, e.target.value);
               }}
-              wrapperClassName="w-40"
+              wrapperClassName="w-44"
               options={[
                 { value: 'all', label: 'All Cities' },
                 ...knownCities.map((c) => ({ value: c, label: c })),
@@ -594,7 +754,7 @@ const EmergencyPage = () => {
               onClick={requestLocation}
               leftIcon={<LocateFixed className="h-4 w-4 text-brand-500" />}
             >
-              Refresh GPS
+              {geoStatus === 'granted' ? 'Refresh GPS' : 'Use my location'}
             </Button>
           </div>
         </div>
@@ -612,59 +772,120 @@ const EmergencyPage = () => {
           </div>
         )}
 
-        {loadingClinics ? (
-          <div className="grid gap-4 md:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <SkeletonCard key={i} />
-            ))}
-          </div>
-        ) : clinics.length === 0 ? (
-          <Card padding="p-5" className="text-center text-sm text-ink-700">
-            No emergency clinics are available right now. Please call one of the
-            emergency numbers below.
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {clinics.map((clinic) => (
-              <ClinicCard key={clinic._id} clinic={clinic} variant="emergency" />
-            ))}
-          </div>
-        )}
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Clinic list */}
+          <div className="flex flex-col gap-3 lg:col-span-5">
+            {loadingClinics ? (
+              [1, 2, 3].map((i) => <SkeletonCard key={i} />)
+            ) : clinics.length === 0 ? (
+              <Card padding="p-5" className="text-center text-sm text-ink-700">
+                No emergency clinics are available right now. Please call one of the
+                emergency numbers below.
+              </Card>
+            ) : (
+              <AnimatePresence initial={false}>
+                {clinics.map((clinic, i) => (
+                  <motion.div
+                    key={clinic._id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.05 }}
+                  >
+                    <ClinicCard clinic={clinic} variant="emergency" />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            )}
 
-        {/* Emergency map: every 24/7 clinic, with English / Urdu labels */}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h3 className="font-display text-xl font-bold text-ink-900">
-                Emergency Clinics Map
-              </h3>
-              <p className="text-xs text-ink-700">
-                {cityFallback === 'all'
-                  ? 'Red pins are 24/7 emergency clinics.'
-                  : `All vets in ${cityFallback}: red pins are open 24/7, green pins are regular clinics.`}
+            {/* Always-there backup help, so the list never looks empty */}
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-danger to-warmth-600 p-5 text-white shadow-soft-lg">
+              <Siren className="absolute -right-4 -top-4 h-28 w-28 text-white/10" />
+              <p className="relative text-[11px] font-extrabold uppercase tracking-wider text-white/80">
+                Can&apos;t get through?
               </p>
+              <p className="relative mt-1 font-display text-xl font-bold text-white">
+                Call Rescue 1122 for urgent help moving an injured animal.
+              </p>
+              <div className="relative mt-4 flex flex-wrap gap-2">
+                <a
+                  href="tel:1122"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-extrabold text-danger shadow-sm transition hover:bg-white/90"
+                >
+                  <Phone className="h-4 w-4" /> Call 1122
+                </a>
+                <Link
+                  to="/vets"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/50 bg-white/10 px-3.5 text-xs font-bold text-white transition hover:bg-white/20"
+                >
+                  <Stethoscope className="h-4 w-4" /> All vet clinics
+                </Link>
+              </div>
             </div>
-            <Badge variant="subtle" size="sm">
-              {mapClinics.length} on map
-            </Badge>
+            {/* Quick tips: grows to fill the column next to the map */}
+            <div className="flex flex-1 flex-col rounded-3xl border border-line bg-surface p-5 shadow-sm">
+              <p className="flex items-center gap-2 font-display text-lg font-bold text-ink-900">
+                <HeartPulse className="h-5 w-5 text-danger" /> On the way to the clinic
+              </p>
+              <ol className="mt-3 flex flex-1 flex-col justify-around gap-3">
+                {[
+                  ['Call ahead', 'Tell the clinic what happened so the team is ready when you arrive.'],
+                  ['Keep the pet still', 'Use a carrier, board or blanket. Don’t let them walk on an injured leg.'],
+                  ['Stop bleeding', 'Press clean gauze or cloth firmly on the wound. Don’t remove it to check.'],
+                  ['No food, water or human medicine', 'Some common pain pills are poisonous to dogs and cats.'],
+                ].map(([title, text], i) => (
+                  <li key={title} className="flex gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-danger-50 text-xs font-extrabold text-danger">
+                      {i + 1}
+                    </span>
+                    <span>
+                      <span className="block text-sm font-bold text-ink-900">{title}</span>
+                      <span className="block text-xs text-ink-700">{text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
-          <ClinicMap
-            clinics={mapClinics}
-            userLocation={userLocation}
-            center={PAKISTAN_CENTER}
-            zoom={PAKISTAN_ZOOM}
-            fitToClinics
-            focusKey={`${cityFallback}|${mapClinics.map((c) => c._id).join(',')}`}
-            fitIncludesUser={cityFallback === 'all'}
-            heightClass="h-[380px] lg:h-[460px]"
-          />
+
+          {/* Map */}
+          <div className="lg:col-span-7">
+            <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <div>
+                  <h3 className="flex items-center gap-1.5 font-display text-lg font-bold text-ink-900">
+                    <MapPin className="h-4 w-4 text-danger" /> Emergency Clinics Map
+                  </h3>
+                  <p className="text-xs text-ink-700">
+                    {cityFallback === 'all'
+                      ? 'Red pins are 24/7 emergency clinics.'
+                      : `All vets in ${cityFallback}: red pins are open 24/7, green pins are regular clinics.`}
+                  </p>
+                </div>
+                <Badge variant="subtle" size="sm">
+                  {mapClinics.length} on map
+                </Badge>
+              </div>
+              <div className="flex-1">
+              <ClinicMap
+                clinics={mapClinics}
+                userLocation={userLocation}
+                center={PAKISTAN_CENTER}
+                zoom={PAKISTAN_ZOOM}
+                fitToClinics
+                focusKey={`${cityFallback}|${mapClinics.map((c) => c._id).join(',')}`}
+                fitIncludesUser={cityFallback === 'all'}
+                heightClass="h-[380px] lg:h-full lg:min-h-[520px]"
+              />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       {/* Emergency Helplines + Pet Medical Summary */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="space-y-6">
         {/* National & Local Helplines */}
-        <Card className="lg:col-span-5">
+        <Card>
           <CardHeader>
             <div>
               <Badge variant="success" size="sm" className="mb-1.5">
@@ -680,11 +901,11 @@ const EmergencyPage = () => {
               </p>
             </div>
           </CardHeader>
-          <CardBody className="space-y-3">
+          <CardBody className="grid gap-3 md:grid-cols-2">
             {helplines.map((line) => (
               <div
                 key={line.name}
-                className="flex flex-col gap-3 rounded-2xl border border-ink-700/10 bg-surface-2/50 p-3.5 sm:flex-row sm:items-start sm:justify-between"
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-ink-700/10 bg-surface-2/50 p-4 transition hover:border-brand-300 hover:shadow-sm"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -712,7 +933,7 @@ const EmergencyPage = () => {
         </Card>
 
         {/* Pet Medical Summary Card */}
-        <Card variant="subtle" className="lg:col-span-7">
+        <Card variant="subtle">
           <div className="flex flex-col gap-3 px-4 pt-5 sm:px-6 sm:pt-6 2xl:flex-row 2xl:items-end 2xl:justify-between">
             <div className="min-w-0">
               <Badge variant="success" size="sm" className="mb-1.5">
@@ -744,7 +965,8 @@ const EmergencyPage = () => {
             )}
           </div>
 
-          <CardBody className="space-y-4">
+          <CardBody className="grid gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
             {!isAuthenticated ? (
               <div className="rounded-2xl border border-ink-700/10 bg-ivory p-5 text-center">
                 <p className="text-sm text-ink-700">
@@ -828,14 +1050,21 @@ const EmergencyPage = () => {
                 </div>
               </div>
             ) : !selectedPet ? (
-              <div className="rounded-2xl border border-ink-700/10 bg-ivory p-5 text-center">
-                <p className="text-sm text-ink-700">
-                  No pet profiles found yet. Add a pet profile to generate a
-                  printable emergency card.
-                </p>
-                <Link to="/pets" className="mt-3 inline-block">
-                  <Button size="sm">Add Pet Profile</Button>
-                </Link>
+              <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-ink-700/10 bg-ivory sm:flex-row">
+                <div className="relative h-40 shrink-0 sm:h-auto sm:w-2/5">
+                  <img src={IMAGES.VET_PUPPY} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                </div>
+                <div className="flex flex-col justify-center gap-2 p-5">
+                  <FileText className="h-6 w-6 text-brand-500" />
+                  <p className="font-display text-lg font-bold text-ink-900">Make an emergency card in one tap</p>
+                  <p className="text-sm text-ink-700">
+                    Add a pet profile and this card fills itself with allergies, vaccines, conditions and
+                    emergency contacts, ready to print or send to the vet.
+                  </p>
+                  <Link to="/pets" className="mt-1">
+                    <Button size="sm">Add Pet Profile</Button>
+                  </Link>
+                </div>
               </div>
             ) : (
               <div className="space-y-4 rounded-2xl border border-ink-700/10 bg-ivory p-5">
@@ -965,18 +1194,20 @@ const EmergencyPage = () => {
               </div>
             )}
 
+            </div>
+
             {/* Species Emergency Supplies */}
-            <div className="rounded-2xl border border-ink-700/10 bg-ivory p-4">
+            <div className="h-full rounded-2xl border border-ink-700/10 bg-ivory p-4 lg:col-span-5">
               <div className="mb-2.5 flex items-center gap-2">
                 <Package className="h-4 w-4 text-brand-500" />
                 <h3 className="font-display text-base font-bold capitalize text-ink-900">
                   {suppliesSpecies}-Specific Emergency Kit Supplies
                 </h3>
               </div>
-              <ul className="grid gap-1.5 text-xs text-ink-700 sm:grid-cols-2">
+              <ul className="grid gap-2 text-xs text-ink-700">
                 {suppliesList.map((item) => (
-                  <li key={item} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+                  <li key={item} className="flex items-start gap-2 rounded-xl bg-surface-2/50 px-3 py-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-500" />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -986,50 +1217,15 @@ const EmergencyPage = () => {
         </Card>
       </div>
 
-      {/* 4 Interactive Checklists */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-ink-900">
-              Preparedness &amp; First-Aid Checklists
-            </h2>
-            <p className="mt-1 text-sm text-ink-500">
-              Tick things off as you get ready. Your progress is saved on this device.
-            </p>
-          </div>
-          <div className="min-w-[200px]">
-            <div className="flex items-center justify-between text-xs font-bold text-ink-700">
-              <span>Overall readiness</span>
-              <span>
-                {checklistTotals.done} of {checklistTotals.total}
-              </span>
-            </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
-              <motion.div
-                className="h-full rounded-full bg-brand-500"
-                initial={false}
-                animate={{
-                  width: `${checklistTotals.total ? (checklistTotals.done / checklistTotals.total) * 100 : 0}%`,
-                }}
-                transition={{ duration: 0.5 }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          {Object.entries(EMERGENCY_CHECKLISTS).map(([groupKey, group], index) => (
-            <ChecklistCard
-              key={groupKey}
-              groupKey={groupKey}
-              group={group}
-              checkedMap={checkedMap}
-              onToggle={toggleChecklistItem}
-              onReset={resetChecklist}
-              index={index}
-            />
-          ))}
-        </div>
+      {/* 4 checklists as one interactive board */}
+      <section>
+        <ChecklistBoard
+          checkedMap={checkedMap}
+          onToggle={toggleChecklistItem}
+          onReset={resetChecklist}
+          onMarkAll={markAllChecklist}
+          totals={checklistTotals}
+        />
       </section>
     </PageTransition>
   );

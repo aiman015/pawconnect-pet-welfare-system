@@ -42,6 +42,7 @@ import { useScrollTop } from '../../hooks/useScrollTop';
 import { cn } from '../../utils/cn';
 import { formatRelativeTime } from '../../utils/formatters';
 import { resolveMediaUrl } from '../../utils/media';
+import { displayFirstName } from '../../utils/formatters';
 
 const COMMUNITY_EXPLORE = [
   { to: '/pets', label: 'My Pets', icon: PawPrint },
@@ -553,7 +554,7 @@ const AppShell = ({ showFooter = false }) => {
                   >
                     <Avatar src={avatarUrl} name={user?.name} size="xs" />
                     <span className="hidden max-w-[90px] truncate text-xs font-bold text-ink-900 md:inline">
-                      {user?.name?.split(' ')[0]}
+                      {displayFirstName(user?.name, '')}
                     </span>
                   </button>
                 }
