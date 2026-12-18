@@ -19,6 +19,7 @@ import {
   toLatLng,
 } from './mapShared';
 import { cn } from '../../utils/cn';
+import SafeBoundary from '../common/SafeBoundary';
 
 // Whole of Pakistan, used when there are no clinics to fit the view to.
 const PAKISTAN_BOUNDS = [
@@ -228,21 +229,27 @@ const ClinicMap = (props) => {
   const [googleFailed, setGoogleFailed] = useState(false);
   if (!GOOGLE_MAPS_KEY || googleFailed) return <LeafletClinicMap {...props} />;
   return (
-    <Suspense
-      fallback={
-        <div
-          className={`animate-pulse rounded-2xl border border-line bg-surface-2 ${
-            props.heightClass || 'h-[460px] lg:h-[640px]'
-          }`}
-        />
-      }
+    <SafeBoundary
+      name="Google map"
+      fallback={<LeafletClinicMap {...props} />}
+      onError={() => setGoogleFailed(true)}
     >
-      <GoogleClinicMap
-        {...props}
-        apiKey={GOOGLE_MAPS_KEY}
-        onFail={() => setGoogleFailed(true)}
-      />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div
+            className={`animate-pulse rounded-2xl border border-line bg-surface-2 ${
+              props.heightClass || 'h-[460px] lg:h-[640px]'
+            }`}
+          />
+        }
+      >
+        <GoogleClinicMap
+          {...props}
+          apiKey={GOOGLE_MAPS_KEY}
+          onFail={() => setGoogleFailed(true)}
+        />
+      </Suspense>
+    </SafeBoundary>
   );
 };
 
