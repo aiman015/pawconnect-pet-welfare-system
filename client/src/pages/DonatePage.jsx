@@ -198,32 +198,32 @@ const DonatePage = () => {
                   label: 'Total Raised (Demo)',
                   value: formatCurrency(summary.totalRaised),
                   icon: HandHeart,
-                  tone: 'text-brand-500 text-brand-500/10',
+                  tone: 'bg-brand-500/10 text-brand-500',
                 },
                 {
                   label: 'Supporters',
                   value: summary.totalDonors,
                   icon: Users,
-                  tone: 'text-sky-700 info/15',
+                  tone: 'bg-info/15 text-info',
                 },
                 {
                   label: 'Active Campaigns',
                   value: summary.activeCount,
                   icon: Sparkles,
-                  tone: 'text-amber-700 text-accent-500/20',
+                  tone: 'bg-accent-500/20 text-accent-600',
                 },
                 {
                   label: 'Goals Completed',
                   value: summary.completedCount,
                   icon: CheckCircle2,
-                  tone: 'text-brand-700 border-success/20',
+                  tone: 'bg-success/15 text-success',
                 },
               ].map((stat) => {
                 const Icon = stat.icon;
                 return (
                   <div
                     key={stat.label}
-                    className="rounded-2xl border border-ink-700/10 bg-white/90 p-3.5 shadow-xs"
+                    className="rounded-2xl border border-ink-700/10 bg-surface/90 p-3.5 shadow-xs backdrop-blur-sm"
                   >
                     <div
                       className={`mb-2 inline-flex h-8 w-8 items-center justify-center rounded-xl ${stat.tone}`}
