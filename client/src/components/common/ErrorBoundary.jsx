@@ -15,8 +15,16 @@ class ErrorBoundary extends Component {
     console.error('PawConnect ErrorBoundary caught an error:', error, errorInfo);
   }
 
+  componentDidUpdate(prevProps) {
+    // Moving to another page clears the error screen.
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: null });
+    }
+  }
+
   handleReset = () => {
-    this.setState({ hasError: false, error: null });
+    // A fresh load fixes most one-off problems (a dropped connection, a new deployment).
+    window.location.reload();
   };
 
   render() {
@@ -34,10 +42,15 @@ class ErrorBoundary extends Component {
               An unexpected error occurred while rendering this view. Don&apos;t
               worry—your data is safe. Try refreshing or heading back home.
             </p>
-            {import.meta.env.DEV && this.state.error?.message && (
-              <pre className="mt-4 overflow-x-auto rounded-xl bg-surface-2 p-3 text-left text-xs text-danger">
-                {this.state.error.message}
-              </pre>
+            {this.state.error?.message && (
+              <details className="mt-4 text-left">
+                <summary className="cursor-pointer text-center text-xs font-semibold text-ink-500">
+                  Technical details
+                </summary>
+                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-xs text-danger">
+                  {this.state.error.message}
+                </pre>
+              </details>
             )}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button

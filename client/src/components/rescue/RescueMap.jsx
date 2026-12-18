@@ -13,6 +13,7 @@ import ClusterLayer from '../common/ClusterLayer';
 import { GOOGLE_MAPS_KEY } from '../vets/mapShared';
 import { getPinColor, PIN_COLOR_MAP } from './rescueConstants';
 import { buildRescuePopupHtml } from './rescueMapShared';
+import SafeBoundary from '../common/SafeBoundary';
 
 const GoogleRescueMap = lazy(() => import('./GoogleRescueMap'));
 
@@ -212,18 +213,20 @@ const RescueMap = ({
         <div
           className={`relative overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-soft ${heightClass}`}
         >
-          <Suspense
-            fallback={
-              <div className="flex h-full w-full animate-pulse items-center justify-center bg-surface-2 text-xs font-bold text-ink-500">
-                Loading map…
-              </div>
-            }
-          >
-            <GoogleRescueMap
-              {...mapProps}
-              onFail={() => setGoogleFailed(true)}
-            />
-          </Suspense>
+          <SafeBoundary name="Google map" onError={() => setGoogleFailed(true)}>
+            <Suspense
+              fallback={
+                <div className="flex h-full w-full animate-pulse items-center justify-center bg-surface-2 text-xs font-bold text-ink-500">
+                  Loading map…
+                </div>
+              }
+            >
+              <GoogleRescueMap
+                {...mapProps}
+                onFail={() => setGoogleFailed(true)}
+              />
+            </Suspense>
+          </SafeBoundary>
         </div>
       ) : (
         <LeafletRescueMap
