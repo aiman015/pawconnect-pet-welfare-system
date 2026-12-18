@@ -377,19 +377,19 @@ const VolunteerPage = () => {
 
           {isAuthenticated && (
             <div className="grid grid-cols-3 gap-3 shrink-0">
-              <div className="rounded-2xl border border-ink-700/12 bg-white/90 p-4 text-center">
+              <div className="rounded-2xl border border-ink-700/12 bg-surface/90 p-4 text-center backdrop-blur-sm">
                 <p className="font-display text-2xl font-bold text-brand-500">
                   {totalHours}
                 </p>
                 <p className="text-[11px] font-bold text-ink-700">Hours Logged</p>
               </div>
-              <div className="rounded-2xl border border-ink-700/12 bg-white/90 p-4 text-center">
+              <div className="rounded-2xl border border-ink-700/12 bg-surface/90 p-4 text-center backdrop-blur-sm">
                 <p className="font-display text-2xl font-bold text-brand-700">
                   {earnedBadges.length}
                 </p>
                 <p className="text-[11px] font-bold text-ink-700">Badges</p>
               </div>
-              <div className="rounded-2xl border border-ink-700/12 bg-white/90 p-4 text-center">
+              <div className="rounded-2xl border border-ink-700/12 bg-surface/90 p-4 text-center backdrop-blur-sm">
                 <p className="font-display text-2xl font-bold text-ink-900">
                   {upcomingSignups.length}
                 </p>
