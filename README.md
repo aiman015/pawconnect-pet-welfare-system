@@ -1,202 +1,234 @@
 # PawConnect — Pet Welfare and Care System
 
-## Quick start (one command)
+PawConnect is a full-stack MERN web application that brings pet owners, adopters, rescuers and volunteers, veterinary clinics, shelters, donors and administrators onto one platform. Each role gets its own dashboard. The modules cover pet profiles and care planning, a vet finder with bookable time slots, an emergency centre, stray-animal rescue, lost-and-found matching, adoption and fostering, simulated donation campaigns and volunteering.
 
-**Requirements:** Node.js 18+ and an internet connection for the first run.
+Built for the **Complex Engineering Problem (CEP)** of **Software Construction (SEL-311)**, Fall 2026, Department of Software Engineering, Bahria University Islamabad Campus.
+
+| | |
+|---|---|
+| **Live API** | https://pawconnect-api.vercel.app/api/v1/health |
+| **Live website** | `https://<your-client-project>.vercel.app` |
+| **Demo video** | [Watch on OneDrive](https://1drv.ms/v/c/6c030136229d55f2/IQCGPvOoF67YTLb04htJdD9aAS2mRASNsbCYzLxM1KGf7Uw) |
+| **Prototype (Figma)** | [Low-fidelity wireframes](https://www.figma.com/design/1OBXRCneHtq4icCvLniu2i/PET_WELFARE_CARE_SYSTEM?node-id=0-1&t=leManeKZIVlBHyo3-1) |
+| **Documents** | [SRS](docs/) · [SDS](docs/) · [Low-fidelity prototype](docs/PawConnect_Low-Fidelity_Prototype.pdf) · [Project proposal](docs/Pet_Welfare_Project_Proposal.pdf) |
+
+## Team
+
+| Member | Registration No. | GitHub | Main area |
+|---|---|---|---|
+| Aiman Farooq | 09-131242-015 | [aiman015](https://github.com/aiman015) | Client: shared UI, dashboards, modules, deployment |
+| Rohab Israr | 09-131242-077 | rohab israr | Client: public, account and community pages |
+| Arhama Tariq | 09-131242-019 | [arhama-se](https://github.com/arhama-se) | Server: API, models, validation, tests |
+
+**Instructor:** Engr. Saad Mazhar Khan
+
+## Screenshots
+
+| Home | Find a Vet |
+|---|---|
+| ![Home page](docs/screenshots/home.jpg) | ![Find a Vet with map and filters](docs/screenshots/find-a-vet.jpg) |
+| **Rescue cases** | **Adopt or Foster** |
+| ![Rescue cases](docs/screenshots/rescue-cases.jpg) | ![Adopt or Foster with compatibility scores](docs/screenshots/adopt-or-foster.jpg) |
+| **Pet Owner dashboard** | **Admin dashboard** |
+| ![Pet Owner dashboard](docs/screenshots/owner-dashboard.jpg) | ![Admin dashboard](docs/screenshots/admin-dashboard.jpg) |
+
+## Quick Start (one command)
+
+**Requirements:** Node.js 18 or later, and an internet connection for the first run.
 
 ```bash
 npm run dev
 ```
 
-On the first run this creates the `.env` files (with a random JWT secret), installs both apps, loads the demo data and starts the API (http://localhost:5000) and the website (http://localhost:5173). On Windows you can also double-click `start.bat` (macOS/Linux: `./start.sh`).
+The first run creates the `.env` files (with a random JWT secret), installs both apps, loads the demo data and starts:
 
-**Database:** if MongoDB is running on your PC it is used. If not, a built-in development MongoDB starts automatically and stores its data in `server/.mongo-data` (the first run downloads it once, about 100 MB). To use Atlas instead, set `MONGO_URI` in `server/.env`. Reset the demo data with `npm run reseed`.
+- the API on http://localhost:5000 (health check: http://localhost:5000/api/v1/health)
+- the website on http://localhost:5173
 
-PawConnect is a full-stack MERN platform bringing pet parents, veterinarians, field rescuers, animal shelters, volunteers, donors, and community moderators into a single coordinated animal welfare system.
+On Windows you can also double-click `start.bat` (macOS/Linux: `./start.sh`).
 
-## Key Features & Modules
+## Database Setup
 
-### Authentication & Role-Based Access (auth, 7 roles)
-- Cookie-based httpOnly JWT sessions (`pawconnect_token`), CSRF-safe `sameSite` cookies, and Axios `withCredentials: true`.
-- 7 roles: owner, adopter, rescuer (combined Rescuer / Volunteer), vet, shelter, donor, admin (public self-registration cannot assign admin).
-- Password reset token flow, strength meter, and profile settings.
+PawConnect uses **MongoDB** through **Mongoose 8**, with **18 related collections** (users, pets, caretasks, clinics, appointments, rescuecases, lostfoundposts, adoptablepets, adoptionrequests, campaigns, donations, volunteeropportunities, volunteerprofiles, notifications, contentflags, auditlogs, careguides, emergencycontacts).
 
-### Digital Pet Profiles & Pet ID Cards (`/my-pets`)
-- Multi-pet profiles across 7 species (dog, cat, bird, rabbit, hamster, fish, turtle) with vaccination records, allergies, emergency contacts, wellness score (0–100), and printable Digital Pet ID cards.
+- **Local MongoDB:** if MongoDB is running on your PC (`mongodb://127.0.0.1:27017/pawconnect`), it is used.
+- **No MongoDB installed:** a built-in development MongoDB starts automatically and keeps its data in `server/.mongo-data` (downloaded once on the first run, about 100 MB).
+- **MongoDB Atlas:** set `MONGO_URI` in `server/.env`.
 
-### Care Scheduler, Calendar & Species Care Guides (`/care-planner`, `/care-guides`)
-- Recurring routines (daily, weekly, monthly) that automatically schedule the next occurrence upon completion.
-- Filterable care calendar and 7 built-in species care encyclopedias.
+The database script is `server/src/utils/seed.js`. It loads care guides for seven species, sample clinics with doctors and time slots, adoption listings, rescue cases, campaigns, volunteer shifts and one demo account per role. It is safe to run again.
 
-### Vet Finder, Slot-Based Appointments & Emergency Triage (`/vets`, `/appointments`, `/emergency`)
-- Interactive clustered Leaflet clinic map with specialization, 24/7 emergency, and radius filters.
-- Per-doctor weekly availability time slots (`GET /appointments/slots`) with server-side double-booking conflict rejection (409 Conflict).
-- One-tap Emergency Triage & Helpline Directory.
+```bash
+cd server
+npm run seed            # load demo data
+npm run seed:destroy    # remove demo data
+# or, from the project root:
+npm run reseed          # wipe and reload
+```
 
-### Stray & Rescue Reporting (`/rescue`, `/rescue/report`, `/rescue/:id`)
-- Multi-photo rescue intake with interactive Leaflet pin drop, GPS lookup, and color-coded status pins.
-- Strict forward-only rescue pipeline (reported → rescuer-assigned → transported → at-vet-clinic → recovering → ready-for-adoption → resolved) enforced server-side.
+## Manual Setup
 
-### Lost & Found Pet Matcher (`/lost-found`)
-- Weighted matching engine (`server/src/utils/matcher.js`) evaluating species (hard filter), microchip ID, collar tags, breed, color, size, gender, geo proximity, and special marks.
-- Sends notifications when a > 60% match is discovered.
+1. Install dependencies:
+   ```bash
+   cd server && npm install
+   cd ../client && npm install
+   ```
+2. Copy `.env.example` to `.env` in both `server/` and `client/` (see [Environment Variables](#environment-variables)).
+3. Load the demo data: `cd server && npm run seed`
+4. Start both apps in two terminals:
+   ```bash
+   cd server && npm run dev     # API on port 5000
+   cd client && npm run dev     # website on port 5173
+   ```
 
-### Adoption & Foster Matchmaker (`/adoption`)
-- Compatibility scoring (`server/src/utils/compatibility.js`) against household preferences (apartment/house, children, other pets, daily hours, budget), plus shelter approval workflows.
+## Demo Accounts (one per role)
 
-### Donation & Sponsorship Campaigns (Simulated) (`/donate`)
-- Atomic `$inc` updates on `collectedAmount` and `donorCount`, automatic target-completion closure, linked rescue case donation sync, supplies pledges, and printable receipts. (Simulated payments only — no real payment gateway is charged.)
+| Role | Email | Password |
+|---|---|---|
+| Pet Owner | owner@pawconnect.com | Owner@123 |
+| Pet Adopter | adopter@pawconnect.com | Adopter@123 |
+| Rescuer / Volunteer | rescuer@pawconnect.com | Rescuer@123 |
+| Rescuer / Volunteer (volunteer demo) | volunteer@pawconnect.com | Volunteer@123 |
+| Veterinary Clinic | vet@pawconnect.com | Vet@1234 |
+| Shelter | shelter@pawconnect.com | Shelter@123 |
+| Donor | donor@pawconnect.com | Donor@123 |
+| Administrator | admin@pawconnect.com | Admin@123 |
 
-### Volunteer Dispatch & Impact Badges (`/volunteer`)
-- Volunteer skill profiles, shift sign-ups/withdrawals, hour tracking, and community badges.
+The Administrator role cannot be chosen at sign-up; the admin account comes from the seed script.
 
-### Admin Dashboard, Content Flagging & Audit Log (`/admin`)
-- Recharts analytics overview, user management, approval queues (clinics, adoptions, campaigns, rescues, lost/found), flagged content review, and immutable AuditLog tracking.
+## Features
 
-## Tech Stack
+- **Accounts and roles:** seven roles with a dashboard for each. Sessions use a JWT in the httpOnly, sameSite cookie `pawconnect_token`. Passwords are hashed with bcrypt, and password reset uses a single-use token.
+- **Pet profiles:** multiple pets across seven species, with vaccinations, allergies, emergency contacts, a wellness score (0–100) and a printable digital pet ID card.
+- **Care planner and guides:** daily, weekly and monthly routines that schedule their next occurrence when completed, a care calendar, an overdue-task count and seven species care guides.
+- **Vet finder and appointments:** clinic search with filters and a map, plus per-doctor weekly time slots. A slot that is already booked is refused with `409 Conflict`.
+- **Emergency centre:** emergency clinics, helplines and first-aid checklists, open without logging in.
+- **Rescue reporting:** reports with photos and a map pin. Cases move through a forward-only pipeline: reported → rescuer-assigned → transported → at-vet-clinic → recovering → ready-for-adoption → resolved. Every change is recorded in the case history.
+- **Lost and found:** a weighted matching engine (`server/src/utils/matcher.js`) that uses species as a hard filter and scores microchip, collar, breed, colour, size, gender, distance, date and marks. Both owners are notified when a match scores above 60.
+- **Adoption and foster:** a compatibility score (`server/src/utils/compatibility.js`) against the adopter's saved preferences, and shelter approval of applications.
+- **Donations (simulated):** campaigns with live progress. Totals change through an atomic `$inc`, and receipts can be printed. No real payment is taken.
+- **Volunteering:** skill profiles, shift sign-up and withdrawal, hours and badges.
+- **Administration:** analytics charts, user management, moderation queues, content reports and an audit log of every admin action.
 
-- **Backend:** Node.js (ESM), Express 4, MongoDB + Mongoose 8, bcryptjs, jsonwebtoken, cookie-parser, express-validator, helmet, express-rate-limit, express-mongo-sanitize, xss, hpp, multer, optional cloudinary.
-- **Frontend:** React 18, Vite, Tailwind CSS, Framer Motion (with `useReducedMotion` support), React Router v6, Recharts (lazy-loaded), Leaflet + leaflet.markercluster, Lucide Icons, canvas-confetti, Axios (`withCredentials: true`).
-- **Testing & Tooling:** Jest (`--experimental-vm-modules`), Supertest, mongodb-memory-server, ESLint 9 (eslint-plugin-react, eslint-plugin-react-hooks).
+## Technology
+
+| Layer | Technology |
+|---|---|
+| Front end | React 18, Vite, Tailwind CSS, React Router 6, Axios (`withCredentials`), Recharts, Framer Motion, Lucide icons |
+| Maps | Google Maps when `VITE_GOOGLE_MAPS_API_KEY` is set, otherwise Leaflet with OpenStreetMap (automatic fallback) |
+| Server | Node.js (ES modules), Express 4, express-validator, helmet, express-rate-limit, express-mongo-sanitize, xss, hpp, multer |
+| Database | MongoDB with Mongoose 8 (MongoDB Atlas in deployment) |
+| Images | Cloudinary when configured, otherwise the local `server/uploads` folder |
+| Testing | Jest, Supertest, mongodb-memory-server |
+| Deployment | Vercel (website and API) with MongoDB Atlas |
+
+## Architecture
+
+The system is layered:
+
+**Presentation** (React) → **API** (Express routes under `/api/v1` with `protect`, `authorizeRoles` and validation middleware) → **Business rules** (controllers and the rule modules in `server/src/utils`) → **Data access** (18 Mongoose model classes) → **MongoDB**.
+
+All errors are thrown as `ApiError` (a subclass of `Error` that carries the HTTP status code). They are caught by one central `errorHandler`, so invalid input never crashes the server. On the client, `ErrorBoundary` and `SafeBoundary` (both subclasses of `React.Component`) keep the page alive if a component fails.
 
 ## Folder Structure
 
 ```text
-Pet welfare and care system/
-├── client/                     # React + Vite frontend
+pawconnect-pet-welfare-system/
+├── client/                  # React + Vite website
+│   └── src/
+│       ├── api/             # Axios instance and one module per resource
+│       ├── components/      # UI kit, layout, maps, cards, modals, admin charts
+│       ├── constants/       # Images, species and module metadata
+│       ├── context/         # Auth, theme, toast and accessibility contexts
+│       ├── hooks/           # Custom hooks
+│       ├── pages/           # One page per screen and role dashboards
+│       └── routes/          # Route definitions and role guards
+├── server/                  # Express + Mongoose API
 │   ├── src/
-│   │   ├── api/                # Axios instance & module API helpers
-│   │   ├── components/         # UI kit, layout, maps, modals, admin charts
-│   │   ├── constants/          # Curated images, species & module metadata
-│   │   ├── context/            # Auth, Theme, Toast, Accessibility context
-│   │   ├── hooks/              # Custom hooks
-│   │   ├── pages/              # Feature & role dashboard pages
-│   │   └── routes/             # Route definitions & role guards
-│   ├── eslint.config.js
-│   ├── tailwind.config.js
-│   └── .env.example
-├── server/                     # Express + Mongoose API
-│   ├── src/
-│   │   ├── config/             # env.js, db.js
-│   │   ├── controllers/        # Route controllers with ownership/IDOR checks
-│   │   ├── data/               # Seed datasets (guides, clinics, rescues, etc.)
-│   │   ├── middleware/         # auth, error, role, sanitize, upload, validateObjectId
-│   │   ├── models/             # 16 Mongoose schemas
-│   │   ├── routes/             # Express routers (/api/v1/*)
-│   │   ├── utils/              # matcher, compatibility, careTaskHelpers, seed, seedDestroy
-│   │   ├── app.js              # Exported Express app (used by server & Jest)
-│   │   └── server.js           # Process entrypoint & DB boot
-│   ├── tests/                  # Jest + Supertest integration & unit tests
-│   ├── uploads/.gitkeep
-│   ├── jest.config.js
-│   └── .env.example
-├── pawconnect.http             # REST Client collection covering all API endpoints
+│   │   ├── config/          # Environment and database connection
+│   │   ├── controllers/     # One controller per resource
+│   │   ├── data/            # Seed datasets
+│   │   ├── middleware/      # auth, role, validate, sanitize, upload, error, notFound
+│   │   ├── models/          # 18 Mongoose models
+│   │   ├── routes/          # Routers mounted under /api/v1
+│   │   └── utils/           # ApiError, matcher, compatibility, wellnessScore, seed scripts
+│   └── tests/               # Jest + Supertest test suites
+├── docs/                    # Proposal, SRS, SDS, prototype and screenshots
+├── scripts/                 # One-command setup and dev scripts
+├── pawconnect.http          # Ready-made requests for every API endpoint
 └── README.md
 ```
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` in both `/server` and `/client` before starting local servers (`.env` files are git-ignored; `server/src/config/env.js` provides safe development defaults if `.env` is omitted).
+`.env` files are git-ignored. Copy `.env.example` to `.env` in each app.
 
-### `server/.env`
+**`server/.env`**
 
-| Variable | Default / Example | Description |
+| Variable | Example | Description |
 |---|---|---|
-| `NODE_ENV` | `development` | Environment (development, production, test) |
-| `PORT` | `5000` | API listen port |
+| `NODE_ENV` | `development` | development, production or test |
+| `PORT` | `5000` | API port |
 | `MONGO_URI` | `mongodb://127.0.0.1:27017/pawconnect` | MongoDB connection string |
-| `CLIENT_URL` | `http://localhost:5173` | Allowed CORS frontend origin |
-| `JWT_SECRET` | `replace_with_a_long_random_secret...` | Signing secret for JWT cookies |
-| `JWT_EXPIRES_IN` | `30d` | JWT & cookie lifetime |
-| `RATE_LIMIT_WINDOW_MS` | `900000` | API rate-limit window (ms) |
-| `RATE_LIMIT_MAX` | `200` | Max requests per IP window |
-| `CLOUDINARY_CLOUD_NAME` | (optional) | Cloudinary cloud name (falls back to `/uploads` locally) |
-| `CLOUDINARY_API_KEY` | (optional) | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | (optional) | Cloudinary API secret |
+| `CLIENT_URL` | `http://localhost:5173` | Allowed website origin (CORS) |
+| `JWT_SECRET` | a long random string | Secret used to sign the JWT |
+| `JWT_EXPIRES_IN` | `30d` | Session lifetime |
+| `RATE_LIMIT_WINDOW_MS` | `900000` | Rate-limit window in milliseconds |
+| `RATE_LIMIT_MAX` | `1000` | Maximum requests per IP in one window |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | optional | Cloudinary image storage (local `/uploads` is used if empty) |
 
-### `client/.env`
+**`client/.env`**
 
-| Variable | Default / Example | Description |
+| Variable | Example | Description |
 |---|---|---|
-| `VITE_API_URL` | `http://localhost:5000/api/v1` | Backend REST API base URL |
+| `VITE_API_URL` | `http://localhost:5000/api/v1` | API base URL |
+| `VITE_GOOGLE_MAPS_API_KEY` | optional | Enables Google Maps (Leaflet is used if empty) |
+| `VITE_GOOGLE_MAP_ID` | optional | Your own Google Map ID |
 
-## Setup & Running Locally
+## API Overview
 
-1. Install dependencies:
-   ```bash
-   cd server
-   npm install
+All endpoints start with `/api/v1`. [`pawconnect.http`](pawconnect.http) contains a ready-to-run request for each one.
 
-   cd ../client
-   npm install
-   ```
-2. Ensure MongoDB is running locally (`mongodb://127.0.0.1:27017/pawconnect`) and optionally copy `.env.example` to `.env`.
-3. Seed demo data (safe and idempotent — run again anytime, or wipe with `npm run seed:destroy`):
-   ```bash
-   cd server
-   npm run seed
-   ```
-4. Start backend and frontend dev servers:
-   ```bash
-   # Terminal 1
-   cd server
-   npm run dev
-
-   # Terminal 2
-   cd client
-   npm run dev
-   ```
-5. Run tests, lint, and production build:
-   ```bash
-   # Backend Jest + Supertest + mongodb-memory-server suite
-   cd server
-   npm test
-
-   # Frontend lint & build
-   cd ../client
-   npm run lint
-   npm run build
-   ```
-
-## Seeded Demo Credentials (One Per Role)
-
-| Role | Email | Password | Primary Purpose |
-|---|---|---|---|
-| owner | owner@pawconnect.com | Owner@123 | Pet profiles, routines, vet booking |
-| adopter | adopter@pawconnect.com | Adopter@123 | Adoption matchmaker & applications |
-| rescuer | rescuer@pawconnect.com | Rescuer@123 | Rescue dispatch & forward pipeline |
-| rescuer (volunteer demo) | volunteer@pawconnect.com | Volunteer@123 | Shift sign-ups & badge tracking |
-| vet | vet@pawconnect.com | Vet@1234 | Clinic management & appointment triage |
-| shelter | shelter@pawconnect.com | Shelter@123 | Adoptions, volunteers, rescue campaigns |
-| donor | donor@pawconnect.com | Donor@123 | Campaigns, simulated donations & receipts |
-| admin | admin@pawconnect.com | Admin@123 | Moderation queues, flags & analytics |
-
-## API Endpoints Overview (`/api/v1`)
-
-See [pawconnect.http](pawconnect.http) for runnable request templates for every endpoint.
-
-| Domain | Endpoints |
+| Resource | Endpoints |
 |---|---|
-| Health & Public | `GET /health`, `GET /stats/public` |
+| Health and public stats | `GET /health`, `GET /stats/public` |
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /auth/profile`, `PUT /auth/change-password`, `POST /auth/forgot-password`, `POST /auth/reset-password/:token` |
-| Pets | `GET /pets`, `POST /pets`, `GET /pets/:id`, `PUT /pets/:id`, `DELETE /pets/:id`, `POST /pets/:id/photo` |
-| Care Tasks & Guides | `GET /guides`, `GET /guides/:species`, `GET /tasks`, `GET /tasks/stats`, `GET /tasks/calendar`, `POST /tasks`, `POST /tasks/default-routine/:petId`, `PUT /tasks/:id`, `PATCH /tasks/:id/complete`, `DELETE /tasks/:id`, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` |
-| Clinics & Appointments | `GET /clinics`, `GET /clinics/my`, `GET /clinics/:id`, `POST /clinics`, `PUT /clinics/:id`, `DELETE /clinics/:id`, `POST /clinics/:id/reviews`, `GET /appointments/slots`, `POST /appointments`, `GET /appointments/my`, `GET /appointments/clinic`, `PATCH /appointments/:id/status` |
-| Emergency | `GET /emergency/contacts`, `POST /emergency/contacts`, `PUT /emergency/contacts/:id` |
-| Stray & Rescue | `GET /rescues`, `POST /rescues`, `GET /rescues/:id`, `PUT /rescues/:id`, `DELETE /rescues/:id`, `PATCH /rescues/:id/status`, `PATCH /rescues/:id/assign`, `POST /rescues/:id/updates` |
-| Lost & Found | `GET /lostfound`, `POST /lostfound`, `GET /lostfound/:id`, `GET /lostfound/:id/matches`, `PUT /lostfound/:id`, `PATCH /lostfound/:id/status`, `DELETE /lostfound/:id` |
-| Adoption & Foster | `GET /adoptions`, `GET /adoptions/recommended`, `PUT /adoptions/preferences`, `GET /adoptions/:id`, `POST /adoptions`, `PUT /adoptions/:id`, `DELETE /adoptions/:id`, `POST /adoptions/:id/request`, `GET /adoptions/requests/mine`, `GET /adoptions/requests/received`, `PATCH /adoptions/requests/:requestId/status` |
-| Campaigns & Donations | `GET /campaigns`, `GET /campaigns/:id`, `GET /campaigns/:id/supporters`, `POST /campaigns`, `PUT /campaigns/:id`, `DELETE /campaigns/:id`, `POST /campaigns/:id/donate`, `GET /donations/mine` |
-| Volunteering | `GET /volunteers/profile/me`, `PUT /volunteers/profile/me`, `GET /volunteers/history`, `GET /volunteers/opportunities`, `POST /volunteers/opportunities`, `PUT /volunteers/opportunities/:id`, `DELETE /volunteers/opportunities/:id`, `POST /volunteers/opportunities/:id/signup`, `POST /volunteers/opportunities/:id/withdraw`, `POST /volunteers/opportunities/:id/complete` |
-| Flags & Admin | `POST /flags`, `GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id/status`, `PATCH /admin/users/:id/role`, `DELETE /admin/users/:id`, `GET /admin/moderation`, `PATCH /admin/moderation/:type/:id`, `DELETE /admin/moderation/:type/:id`, `PATCH /admin/flags/:id`, `GET /admin/audit-logs` |
+| Pets | `GET, POST /pets`, `GET, PUT, DELETE /pets/:id`, `POST, DELETE /pets/:id/photo` |
+| Care tasks, guides, notifications | `GET, POST /tasks`, `PUT, DELETE /tasks/:id`, `PATCH /tasks/:id/complete`, `GET /tasks/stats`, `GET /tasks/calendar`, `GET /guides`, `GET /guides/:species`, `GET /notifications`, `PATCH /notifications/:id/read` |
+| Clinics and appointments | `GET, POST /clinics`, `GET, PUT, DELETE /clinics/:id`, `POST /clinics/:id/reviews`, `GET /appointments/slots`, `POST /appointments`, `GET /appointments/my`, `GET /appointments/clinic`, `PATCH /appointments/:id/status` |
+| Emergency | `GET, POST /emergency/contacts`, `PUT /emergency/contacts/:id` |
+| Rescue | `GET, POST /rescues`, `GET, PUT, DELETE /rescues/:id`, `PATCH /rescues/:id/status`, `PATCH /rescues/:id/assign`, `PATCH /rescues/:id/release`, `POST /rescues/:id/updates` |
+| Lost and found | `GET, POST /lostfound`, `GET, PUT, DELETE /lostfound/:id`, `GET /lostfound/:id/matches`, `PATCH /lostfound/:id/status` |
+| Adoption and foster | `GET, POST /adoptions`, `GET /adoptions/recommended`, `PUT /adoptions/preferences`, `POST /adoptions/:id/request`, `GET /adoptions/requests/mine`, `GET /adoptions/requests/received`, `PATCH /adoptions/requests/:requestId/status` |
+| Campaigns and donations | `GET, POST /campaigns`, `GET /campaigns/:id/supporters`, `POST /campaigns/:id/donate`, `GET /donations/mine` |
+| Volunteering | `GET, PUT /volunteers/profile/me`, `GET /volunteers/history`, `GET, POST /volunteers/opportunities`, `POST /volunteers/opportunities/:id/signup`, `POST /volunteers/opportunities/:id/withdraw` |
+| Flags and admin | `POST /flags`, `GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id/status`, `GET /admin/moderation`, `PATCH /admin/moderation/:type/:id`, `GET /admin/audit-logs` |
 
-## How to Replace Curated Images
+## Testing
 
-All photography and visual fallback URLs live in `client/src/constants/images.js` (`IMAGES` & `SPECIES_IMAGE_MAP`) and render through `<SafeImage />` (`client/src/components/common/SafeImage.jsx`) with automatic fallback handling. Replace any URL in `IMAGES` or swap files in `server/src/data/*` and re-run `npm run seed:destroy && npm run seed`.
+```bash
+cd server
+npm test          # Jest + Supertest against an in-memory MongoDB
+```
+
+The suites cover authentication and roles, pets and care tasks, rescue status rules and lost-and-found matching, and donations and appointment slots. They include invalid input, wrong login and rule-violation cases. The full test table and bug log are in the project report.
+
+```bash
+cd client
+npm run lint      # ESLint
+npm run build     # production build
+```
+
+## Version Control
+
+- Each member works on a personal branch. Work reaches `main` only through pull requests merged with **Create a merge commit**.
+- Commit messages use prefixes: `feat`, `fix`, `refactor`, `test`, `docs`.
+- Secrets stay in `.env` files and are never committed.
+- Weekly progress is recorded in [`PROGRESS_LOG.md`](PROGRESS_LOG.md).
+- The final submitted version is tagged **`v1.0`**.
 
 ## Future Scope
 
-- Real payment gateway integration (Stripe/JazzCash/Easypaisa webhooks) replacing simulated demo donations
-- Real-time WebSocket push notifications and live rescuer GPS tracking
-- Automated email/SMS reminders via SMTP / Twilio for overdue vaccinations and lost-pet alerts
-- Multi-language localization (English / Urdu) and offline PWA caching
+- A real payment gateway (for example JazzCash or Easypaisa) in place of simulated donations
+- Real-time push notifications and live rescuer tracking
+- Email and SMS reminders for vaccinations and lost-pet alerts
+- English and Urdu interface, and offline support
