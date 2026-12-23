@@ -125,6 +125,7 @@ const AppRoutes = () => {
           <Route path="/emergency" element={<EmergencyPage />} />
           <Route path="/rescue" element={<RescueCasesPage />} />
           <Route path="/rescues/:id" element={<RedirectRescuesToRescue />} />
+          <Route path="/rescue/report" element={<RescueReportPage />} />
           <Route path="/rescue/:id" element={<RescueDetailPage />} />
           <Route path="/lost-found" element={<LostFoundPage />} />
           <Route path="/lost-found/:id" element={<LostFoundDetailPage />} />
@@ -140,7 +141,6 @@ const AppRoutes = () => {
             <Route path="/pets/:id" element={<PetDetailPage />} />
             <Route path="/care-planner" element={<CarePlannerPage />} />
             <Route path="/appointments" element={<MyAppointmentsPage />} />
-            <Route path="/rescue/report" element={<RescueReportPage />} />
             <Route path="/donations/history" element={<DonationHistoryPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
           </Route>

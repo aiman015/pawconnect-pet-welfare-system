@@ -84,6 +84,12 @@ export const createRescueCase = asyncHandler(async (req, res) => {
     ]);
   }
 
+  if (!req.user && !String(parsedContact.phone || '').trim()) {
+    throw new ApiError(422, 'A phone number is required so rescuers can contact you.', [
+      { field: 'contactPhone', message: 'Please enter your phone number.' },
+    ]);
+  }
+
   let photos = [];
   if (Array.isArray(req.files) && req.files.length > 0) {
     const uploaded = await Promise.all(
@@ -95,7 +101,7 @@ export const createRescueCase = asyncHandler(async (req, res) => {
   }
 
   const rescueCase = await RescueCase.create({
-    reporter: req.user._id,
+    reporter: req.user?._id,
     animalType: req.body.animalType,
     estimatedAge: req.body.estimatedAge || 'Unknown',
     gender: req.body.gender || 'unknown',
@@ -111,17 +117,17 @@ export const createRescueCase = asyncHandler(async (req, res) => {
     urgency: req.body.urgency || 'medium',
     dateTime: req.body.dateTime ? new Date(req.body.dateTime) : new Date(),
     reporterContact: {
-      name: parsedContact.name || req.user.name || '',
-      phone: parsedContact.phone || req.user.phone || '',
-      email: parsedContact.email || req.user.email || '',
+      name: parsedContact.name || req.user?.name || '',
+      phone: parsedContact.phone || req.user?.phone || '',
+      email: parsedContact.email || req.user?.email || '',
     },
     status: 'reported',
     statusHistory: [
       {
         status: 'reported',
         note: 'Initial stray/rescue report submitted.',
-        updatedBy: req.user._id,
-        updatedByName: req.user.name,
+        updatedBy: req.user?._id,
+        updatedByName: req.user?.name || parsedContact.name || 'Guest',
         at: new Date(),
       },
     ],
@@ -133,7 +139,7 @@ export const createRescueCase = asyncHandler(async (req, res) => {
   const responderBase = {
     role: { $in: ['rescuer', 'shelter'] },
     isActive: true,
-    _id: { $ne: req.user._id },
+    ...(req.user && { _id: { $ne: req.user._id } }),
   };
   let responders = await User.find({
     ...responderBase,
@@ -164,15 +170,17 @@ export const createRescueCase = asyncHandler(async (req, res) => {
     );
   }
 
-  await Notification.create({
-    user: req.user._id,
-    type: 'rescue',
-    severity: 'info',
-    title: 'Rescue Report Submitted',
-    message: `Your ${rescueCase.animalType} report in ${rescueCase.location.city} is live for nearby rescuers.`,
-    link: `/rescues/${rescueCase._id}`,
-    relatedId: rescueCase._id,
-  });
+  if (req.user) {
+    await Notification.create({
+      user: req.user._id,
+      type: 'rescue',
+      severity: 'info',
+      title: 'Rescue Report Submitted',
+      message: `Your ${rescueCase.animalType} report in ${rescueCase.location.city} is live for nearby rescuers.`,
+      link: `/rescues/${rescueCase._id}`,
+      relatedId: rescueCase._id,
+    });
+  }
 
   const populated = await RescueCase.findById(rescueCase._id).populate(
     'reporter',
@@ -334,7 +342,7 @@ export const updateRescueCase = asyncHandler(async (req, res) => {
     throw new ApiError(404, 'Rescue case not found.');
   }
 
-  const isOwner = rescueCase.reporter.toString() === req.user._id.toString();
+  const isOwner = rescueCase.reporter?.toString() === req.user._id.toString();
   const isAdmin = req.user.role === 'admin';
   if (!isOwner && !isAdmin) {
     throw new ApiError(403, 'Only the reporter or an admin can edit this rescue case.');
@@ -453,7 +461,7 @@ export const updateRescueStatus = asyncHandler(async (req, res) => {
   await rescueCase.save();
 
   // Notify reporter
-  if (rescueCase.reporter.toString() !== req.user._id.toString()) {
+  if (rescueCase.reporter && rescueCase.reporter.toString() !== req.user._id.toString()) {
     await Notification.create({
       user: rescueCase.reporter,
       type: 'rescue',
@@ -527,7 +535,7 @@ export const assignRescuer = asyncHandler(async (req, res) => {
 
   await rescueCase.save();
 
-  if (rescueCase.reporter.toString() !== req.user._id.toString()) {
+  if (rescueCase.reporter && rescueCase.reporter.toString() !== req.user._id.toString()) {
     await Notification.create({
       user: rescueCase.reporter,
       type: 'rescue',
@@ -568,7 +576,7 @@ export const addRescueUpdate = asyncHandler(async (req, res) => {
   const isAuthorisedForUpdate =
     req.user.role === 'admin' ||
     ['rescuer', 'shelter', 'vet'].includes(req.user.role) ||
-    rescueCase.reporter.toString() === req.user._id.toString() ||
+    rescueCase.reporter?.toString() === req.user._id.toString() ||
     rescueCase.assignedRescuer?.toString() === req.user._id.toString();
 
   if (!isAuthorisedForUpdate) {
@@ -592,7 +600,7 @@ export const addRescueUpdate = asyncHandler(async (req, res) => {
 
   await rescueCase.save();
 
-  if (rescueCase.reporter.toString() !== req.user._id.toString()) {
+  if (rescueCase.reporter && rescueCase.reporter.toString() !== req.user._id.toString()) {
     await Notification.create({
       user: rescueCase.reporter,
       type: 'rescue',
@@ -659,7 +667,7 @@ export const releaseRescueCase = asyncHandler(async (req, res) => {
   });
   await rescueCase.save();
 
-  if (rescueCase.reporter.toString() !== req.user._id.toString()) {
+  if (rescueCase.reporter && rescueCase.reporter.toString() !== req.user._id.toString()) {
     await Notification.create({
       user: rescueCase.reporter,
       type: 'rescue',
@@ -686,7 +694,7 @@ export const deleteRescueCase = asyncHandler(async (req, res) => {
     throw new ApiError(404, 'Rescue case not found.');
   }
 
-  const isOwner = rescueCase.reporter.toString() === req.user._id.toString();
+  const isOwner = rescueCase.reporter?.toString() === req.user._id.toString();
   const isAdmin = req.user.role === 'admin';
   if (!isOwner && !isAdmin) {
     throw new ApiError(403, 'You do not have permission to delete this rescue case.');

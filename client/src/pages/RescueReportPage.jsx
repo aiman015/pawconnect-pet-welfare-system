@@ -221,7 +221,7 @@ const RescueReportPage = () => {
 
       const created = res.data?.data?.rescue;
       toast.success('Rescue report submitted! Rescuers have been notified.');
-      refreshNotifications();
+      if (user) refreshNotifications();
       navigate(`/rescue/${created._id}`, { replace: true });
     } catch (error) {
       applyServerErrors(error, setError);

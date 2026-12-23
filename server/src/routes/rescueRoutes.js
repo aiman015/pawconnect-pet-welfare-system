@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { body } from 'express-validator';
 import {
   addRescueUpdate,
@@ -25,6 +26,14 @@ import { jsonContactRule, notFutureDateTimeRule } from '../utils/validators.js';
 
 const router = Router();
 
+// Limits spam from visitors who report without an account.
+const guestReportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  skip: (req) => Boolean(req.user),
+  message: { success: false, message: 'Too many reports. Please try again later.' },
+});
+
 router.param('id', validateObjectId('id'));
 
 router.get('/', optionalAuth, getRescueCases);
@@ -32,7 +41,8 @@ router.get('/:id', optionalAuth, getRescueCaseById);
 
 router.post(
   '/',
-  protect,
+  optionalAuth,
+  guestReportLimiter,
   upload.array('photos', 5),
   [
     body('animalType')

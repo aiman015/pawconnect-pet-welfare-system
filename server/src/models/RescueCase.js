@@ -52,7 +52,8 @@ const rescueCaseSchema = new mongoose.Schema(
     reporter: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      // Empty when a visitor reports without an account.
+      required: false,
     },
     animalType: {
       type: String,
